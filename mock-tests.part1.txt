@@ -1,0 +1,631 @@
+// Run with Node.js. Mechanical translation of this EA subset, no MT5 connection.
+const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
+const source=fs.readFileSync(process.argv[2]||require('node:path').join(__dirname,'..','BasketCloseGuard.mq5'),'utf8');
+const types='(?:int|bool|long|ulong|string|double|ushort|uchar|uint|datetime|color|BCGExitRule|BCGDemoUnit|BCGLiveUnit|void|FailedItem|Item|Mql\\w+)';
+let code=source.replace(/#import "[^"]+"[\s\S]*?#import/g,'').replace(/(ushort|uint|long|uchar) (\w+)\[\d+\];/g,'var $2=[];')
+ .replace('StringReplace(s,"&","");','s=s.replaceAll("&","");').replace('StringTrimLeft(s);','s=s.trimStart();').replace('StringTrimRight(s);','s=s.trimEnd();')
+ .replace(/clr[A-Za-z]+/g,'1').replace(/C'[0-9,]+'/g,'1').replace(/\/\/.*$/gm,'').replace(/^#.*|^input group.*|^struct (?:FailedItem|Item).*$/gm,'')
+ .replace(/enum BCG\w+ \{([^}]+)\};/g,(_,body)=>'var '+body.replace(/\/\/[^\n]*/g,'').trim()+';')
+ .replace(/\binput /g,'')
+ .replace(new RegExp('^'+types+' (\\w+)\\(([^)]*)\\)','gm'),(_,name,args)=>
+   'function '+name+'('+args.replace(/(?:const )?\w+ &?/g,'')+')')
+ .replace(/\b(?:batch|rejected|encoded|key|digest)\[\]/g,s=>s.slice(0,-2)+'=[]')
+ .replace(/MqlTick tick;/g,'MqlTick tick={};')
+ .replace(new RegExp('\\b'+types+' (?=\\w)','g'), 'var ')
+ .replace(/\((string|int|ulong|long|uint|datetime)\)/g,(_,t)=>t==='string'?'""+':'')
+ .replace('return IST(utc)/86400','return Math.floor(IST(utc)/86400)')
+ .replace(/(!?)(PositionGetDouble|PositionGetInteger|SymbolInfoInteger)\(([^()\n]+),(\w+)\)/g,
+ (_,neg,fn,k,v)=>neg+'(('+v+'='+fn+'('+k+'))!==undefined)')
+ .replace(/(\d)\/cols/g,'Math.floor($1/cols)').replace('step=w/cols','step=Math.floor(w/cols)')
+ ;
+let passed=0;
+function test(name,fn){
+ try{fn();console.log('PASS '+name);passed++}catch(e){console.error('FAIL '+name,e);process.exitCode=1}
+}
+function pos(t,p,s=0){return {ticket:t,id:t+100,p,s,v:1,sym:'XAUUSD',side:t%2}}
+function fixture(options={},common={locks:new Set(),markers:new Set()},expect='INIT_SUCCEEDED'){
+ let selected,lock=false;
+ const x={clrOrangeRed:1,utc:38700,ms:1000,login:42,server:'Broker',ccy:'USD',mode:1,hedge:4,
+  on:true,connected:true,permitted:true,dll:true,globalDLL:true,menu:true,modal:false,command:421,root:77,initialCheck:1,operations:[],orders:[],off:0,probes:0,log:[],positions:[pos(1,-900)],
+  reply:'DONE',journal:false,history:true,
+  Print:(...a)=>x.log.push(a.join('')),MathIsValidNumber:Number.isFinite,MathAbs:Math.abs,StringToDouble:Number,
+  StringFormat:(f,v)=>f==='%02X'?v.toString(16).padStart(2,'0').toUpperCase():v.toPrecision(Number(f.slice(2,-1))),
+  StringCompare:(a,b)=>a===b?0:a>b?1:-1,IntegerToString:String,StringToInteger:Number,
+  StringToCharArray:(s,a)=>a.push(...Buffer.from(s+'\0','utf8')),
+  CryptEncode:(method,a,k,b)=>b.push(...require('node:crypto').createHash('sha256').update(Buffer.from(a)).digest()),
+  FILE_COMMON:4096,FILE_READ:1,FILE_WRITE:2,FILE_BIN:4,FILE_TXT:8,common,preOps:[],pages:[],activePage:0,ArraySize:a=>a.length,
+  ArrayResize:(a,n)=>{a.length=n;for(let i=0;i<n;i++)a[i]??={};return n},
+  TimeGMT:()=>x.utc,GetTickCount64:()=>x.ms,GetMicrosecondCount:()=>99,ChartID:()=>123,
+  ResetLastError:()=>{x.err=0},GetLastError:()=>x.err,IsStopped:()=>false,TerminalInfoInteger:k=>k==='TERMINAL_CONNECTED'?x.connected:k==='TERMINAL_TRADE_ALLOWED'?(x.badFlag?(x.err=1,0):Number(x.on)):k==='TERMINAL_SCREEN_DPI'?96:k==='TERMINAL_DLLS_ALLOWED'?x.globalDLL:true,
+  MQLInfoInteger:k=>k==="MQL_DLLS_ALLOWED"?x.dll:k==="MQL_TESTER"?false:x.permitted,AccountInfoInteger:k=>({ACCOUNT_LOGIN:x.login,ACCOUNT_MARGIN_MODE:x.hedge,
+   ACCOUNT_FIFO_CLOSE:0,ACCOUNT_TRADE_MODE:x.mode,ACCOUNT_TRADE_ALLOWED:1,ACCOUNT_TRADE_EXPERT:1})[k],
+  AccountInfoString:k=>k==='ACCOUNT_SERVER'?x.server:x.ccy,
+  PositionsTotal:()=>x.badCount?(x.err=1,0):x.positions.length,PositionGetTicket:i=>(selected=x.positions[i]).ticket,
+  PositionSelectByTicket:t=>!!(selected=x.positions.find(p=>p.ticket===t)),
+  PositionGetInteger:k=>k==='POSITION_TYPE'?selected.side:selected.id,
+  PositionGetDouble:k=>({POSITION_PROFIT:selected.p,POSITION_SWAP:selected.s,POSITION_VOLUME:selected.v})[k],
+  PositionGetString:()=>selected.sym,SymbolInfoInteger:()=>1,SymbolInfoTick:(s,t)=>Object.assign(t,{bid:1,ask:2}),
+  OrderSelect:()=>false,HistoryOrderSelect:()=>x.history,HistoryOrderGetInteger:(o,k)=>k==='ORDER_STATE'?x.ORDER_STATE_FILLED:o+100,
+  OrderSendAsync:(q,r)=>{
+    assert(x.MaySend());assert(!x.pending);assert(q.position && q.volume===selected.v && q.type!==selected.side);
+    x.orders.push(q.position);x.transfers.push(x.ms);
+    Object.assign(r,{retcode:x.TRADE_RETCODE_PLACED,request_id:x.orders.length+4,order:0,volume:0});
+    x.pending={q,r:{...r,retcode:x['TRADE_RETCODE_'+x.reply],order:x.reply.startsWith('DONE')?q.position:0,volume:x.reply.startsWith('DONE')?q.volume:0,deal:0},kind:x.reply,at:x.ms+x.delay};
+    return true
+  },
+  FileOpen:(name,flags)=>{
+   if(name==='BCG.exclusive'){if(lock)return -1;lock=true;return 3}
+   if(name.endsWith('.lock')){
+    assert.equal(flags,4096|1|2|4);
+    if(common.locks.has(name)||x.denyLock)return -1;
+    common.locks.add(name);x.lease=name;return 5
+   }
+   if(flags&4096){if(x.noSharedJournal)return -1;common.markers.add(name);return 6}
+   return 4
+  },
+  FileClose:h=>{if(h===3)lock=false;if(h===5)common.locks.delete(x.lease)},
+  FileIsExist:(n,f)=>f===4096?common.markers.has(n):x.journal,
+  FileWrite:h=>{if(h===4)x.journal=true;return 1},
+  FileDelete:(n,f)=>f===4096?!x.keepReview&&common.markers.delete(n):!(x.journal=false),FileFlush:()=>{},DoubleToString:(n,d)=>n.toFixed(d),
+  TimeToString:(ts,fmt)=>{let iso=new Date(ts*1000).toISOString();return fmt==='TIME_DATE'?iso.slice(0,10).replaceAll('-','.'):iso.slice(11,19)},StringLen:s=>s.length,StringGetCharacter:(s,i)=>s.charCodeAt(i),StringFind:(a,b)=>a.indexOf(b),
+  ObjectCreate:()=>true,ObjectSetInteger:()=>true,ObjectSetString:()=>true,ObjectsDeleteAll:()=>{},ChartRedraw:()=>{},
+  EventSetTimer:n=>n===2,EventKillTimer:()=>{}
+ };
+ for(const k of source.match(/\b[A-Z][A-Z_0-9]+\b/g))if(!(k in x))x[k]=k;
+ Object.assign(x,{ACCOUNT_TRADE_MODE_REAL:2,ACCOUNT_TRADE_MODE_DEMO:1,ACCOUNT_MARGIN_MODE_RETAIL_HEDGING:4,
+  POSITION_TYPE_BUY:0,POSITION_TYPE_SELL:1,ORDER_TYPE_BUY:0,ORDER_TYPE_SELL:1,SYMBOL_FILLING_IOC:1,
+  INVALID_HANDLE:-1,TRADE_RETCODE_TIMEOUT:10012});
+ vm.runInNewContext(code,x);
+ x.defaults=[x.DryRun,x.AllowLive,x.ContinuousDailyMonitoring,x.AllowDemo,x.DemoCurrency,x.LiveCurrency,x.DemoUSDThreshold,x.LiveThreshold];
+ Object.assign(x,{AllowDemo:true,DemoLogin:42,DemoServer:'Broker',AllowLive:true,LiveLogin:42,LiveServer:'Broker',
+  DryRun:false,
+  width:650,height:480,ui:{},transfers:[],incoming:'',fills:[],delay:0,
+  ChartGetInteger:(_,key)=>key==='CHART_WIDTH_IN_PIXELS'?x.width:key==='CHART_HEIGHT_IN_PIXELS'?x.height:99,
+  ObjectCreate:(_,id)=>!!(x.ui[id]={}),
+  ObjectSetInteger:(_,id,k,v)=>{if(x.ui[id])x.ui[id][k]=v;return true},
+  ObjectSetString:(_,id,k,v)=>{if(x.ui[id])x.ui[id][k]=v;return true},
+  StringSubstr:(s,a,n)=>s.slice(a,n===undefined?undefined:a+n),MathMin:Math.min,MathMax:Math.max,EventSetMillisecondTimer:n=>n===50,
+  // This fixture exposes synthetic HWNDs and a modal dialog only. No real OS calls.
+  GetCurrentProcessId:()=>{x.probes++;return 42},
+  GetWindowThreadProcessId:(h,p)=>{p[0]=(h===77&&x.otherRoot)||(h===99&&x.otherChart)||(h===88&&x.otherDialog)?314:42;return 1},
+  GetAncestor:(h,flag)=>{assert.equal(flag,2);return h===99?x.root:h===77?77:88},
+  IsWindow:h=>[77,99].includes(h)||(x.modal&&[11,12,13,14,15,16,17,88].includes(h)),
+  IsWindowEnabled:h=>h===77?!x.modal:true,
+  IsWindowVisible:h=>x.IsWindow(h)&&!(h===12&&(x.missing||x.ms<x.visibleAt||(x.tabs&&x.activePage!==x.expertPage)))&&!(h===13&&x.noOK)&&!(h===14&&x.noCancel),
+   IsChild:(p,h)=>p===88?[16,17].includes(h):p===17&&h===12&&!x.wrongPage,
+  GetWindow:(h,cmd)=>h===88&&cmd===4?77:0,
+  GetLastActivePopup:()=>x.modal?88:77,
+  GetClassNameW:(h,b)=>{b[0]=h===88||h===17?'#32770':h===16?'SysTabControl32':h===11?'Static':'Button';return b[0].length},
+  ShortArrayToString:b=>b[0],CharArrayToString:b=>b[0],
+  FindWindowExW:(h,prev)=>{
+    const children=h===88?(x.tabs?[11,16,17,13,14]:x.duplicateControl?[11,12,13,14,15]:[11,12,13,14]):h===17?[12]:[];
+    return children[children.indexOf(prev)+1]||0
+  },
+  GetWindowLongW:h=>h===12||h===15?3:1,
+  GetDlgItem:(h,id)=>id===1?13:14,GetDlgCtrlID:h=>h===13?1:2,
+  GetMenu:()=>x.menu?80:0,GetSubMenu:m=>m===80?81:0,
+  GetMenuItemCount:m=>m===81&&x.duplicateMenu?2:1,GetMenuState:()=>0,
+  GetMenuItemID:()=>x.command,GetMenuStringW:(m,i,b)=>{b[0]=m===80?'&Tools':'&Options...\tCtrl+O';return b[0].length},
+  PostMessageW:(h,m,w,l)=>{
+    assert(!x.DryRun&&!x.waiting);
+    if(x.preflight)assert(!x.busy&&!x.armed);
+    else assert(x.MayStop()&&x.PositionsTotal()===0);
+    assert.deepEqual([h,m,w,l],[77,273,x.command,0]);
+    (x.preflight?x.preOps:x.operations).push('OPTIONS');
+    if(!x.preflight)x.stopAt=x.ms;
+    x.modal=!x.hung&&!x.postFailure&&!x.slow;x.checked=x.initialCheck;
+    x.visibleAt=x.ms+(x.controlDelay||0);
+    if(x.slow)x.appear=x.ms+x.slow;
+    if(!x.preflight&&x.beforeProof)x.beforeProof();return !x.postFailure
+  },
+  SendMessageTimeoutA:(h,m,sz,b,flags,ms,r)=>{
+    b[0]=({88:'Options',12:'Allow algorithmic trading',15:'Allow algorithmic trading',13:'OK',14:'Cancel'})[h]||'';
+    r[0]=b[0].length;return 1
+  },
+  SendMessageTimeoutW:(h,m,w,l,flags,ms,r)=>{
+    assert(!x.DryRun);r[0]=0;
+    if(m===1140){assert.equal(h,88);r[0]=x.badTab?0:16;return 1}
+    if(m===4868){assert.equal(h,16);r[0]=x.tabs;return 1}
+    if(m===4875){assert.equal(h,16);r[0]=x.activePage;return 1}
+    if(m===1142){assert.equal(h,88);r[0]=17;return 1}
+    if(m===1125){
+     assert.equal(h,88);assert(w>=0&&w<x.tabs&&!l);x.pages.push(w);
+     if(!x.stuckTab)x.activePage=w;r[0]=1;return 1
+    }
+    if(m===240){assert.equal(h,12);r[0]=x.checked;return x.readFailure?0:1}
+    if(m===241){
+     assert(!x.preflight&&x.MayStop()&&x.checked===1);assert.equal(h,12);assert.equal(w,0);x.operations.push('UNCHECK');
+     if(!x.stuck)x.checked=0;if(x.beforeCommit)x.beforeCommit();return 1
+    }
+    assert.equal(h,88);assert.equal(m,273);assert.equal(l,w===1?13:14);
+    if(w===1){
+     assert(!x.preflight&&x.MayStop()&&!x.checked);x.operations.push('COMMIT');
+     if(x.commitFailure)return 0;
+     if(!x.ignoreOff){x.off++;x.on=false}
+     if(x.race)x.positions.push(pos(88,0))
+    }else{assert.equal(w,2);(x.preflight?x.preOps:x.operations).push('CANCEL');if(x.cancelFailed)return 0}
+    x.modal=false;return 1
+  },
+  respond:()=>{
+   if(!x.pending||x.ms<x.pending.at)return;
+   const {q,r,kind}=x.pending;x.pending=null;
+   if(kind==='DONE'){x.positions=x.positions.filter(p=>p.ticket!==q.position);x.fills.push(x.ms)}
+   if(kind==='DONE_PARTIAL'){x.positions.find(p=>p.ticket===q.position).v/=2;r.volume/=2}
+   x.OnTradeTransaction({type:x.TRADE_TRANSACTION_REQUEST},q,r)
+  },
+  show:()=>{if(x.appear&&x.ms>=x.appear){x.modal=true;x.appear=0}},
+  click:key=>{
+   x.OnChartEvent(x.CHARTEVENT_OBJECT_CLICK,0,0,'BCG.'+key);
+   if(!x.deferPreflight)for(let i=0;i<125&&x.preflight;i++){x.ms+=50;x.show();x.Step()}
+  },
+  advance:(dt=50)=>{x.ms+=dt;x.show();x.respond();x.OnTimer();x.respond()},
+  tick:(n=1)=>{while(n--){
+    x.advance(2000);
+    for(let i=0;i<3&&x.stopping&&!x.hung;i++)x.advance(50)
+  }}
+ });
+ Object.assign(x,options);assert.equal(x.OnInit(),expect);return x;
+}
+function run(opts={}){let x=fixture();Object.assign(x,opts);x.click('demo');x.tick();return x}
+for(const [time,utc,n] of [['16:14:59',38699,0],['16:15:00',38700,1],['23:59:59',66599,1],['00:00:00',66600,0]])
+ test(time+' IST sends='+n,()=>assert.equal(run({utc}).orders.length,n));
+for(const p of [-901,-900.00001,-900,-899,-820.44,0,1,10000])
+ test(p+' USD sends='+Number(p>=-900),()=>assert.equal(run({positions:[pos(1,p)]}).orders.length,Number(p>=-900)));
+test('empty',()=>{let x=run({positions:[]});assert(!x.off&&!x.orders.length)});
+test('Algo OFF',()=>assert(!run({on:false}).armed));
+test('swap included',()=>assert(!run({positions:[pos(1,-899,-2)]}).orders.length));
+test('mixed +200 -1101 swap +1, hedged, latched below threshold',()=>{
+ let x=run({positions:[pos(1,200,1),pos(2,-1101)]});x.tick(6);assert.deepEqual(x.orders,[1,2]);assert.equal(x.off,1)});
+test('USD Demo threshold',()=>{for(let p of [-901,-900])assert.equal(run({positions:[pos(1,p)]}).orders.length,Number(p>=-900))});
+for(const [k,v] of Object.entries({login:43,server:'Other',ccy:'USC',mode:2,hedge:0,dll:false}))
+ test('arm refused '+k,()=>assert(!run({[k]:v}).armed));
+test('global default off with individual DLL permission allowed',()=>{
+ const x=run({globalDLL:false});spin(x,500);assert(x.completed&&x.off===1)
+});
+test('Live requires both clicks, fresh only, USC default',()=>{
+ let x=fixture();x.mode=2;x.ccy='USC';x.click('confirm');assert(!x.armed);x.click('live');assert(!x.armed);
+ x.ms+=16000;x.click('confirm');assert(!x.armed);x.click('live');x.click('confirm');assert(x.armed&&x.Limit()===-900)});
+test('Live USD rejected when USC selected',()=>{let x=fixture();x.mode=2;x.ccy='USD';x.click('live');x.click('confirm');assert(!x.armed)});
+test('dry isolation',()=>{let x=run({DryRun:true});x.tick(5);assert(x.preview&&!x.orders.length&&!x.probes&&!x.journal&&x.on)});
+test('duplicate lock',()=>assert.equal(fixture().OnInit(),'INIT_FAILED'));
+test('manual disarm',()=>{let x=run({positions:[]});x.click('off');assert(!x.armed)});
+test('restart review',()=>{let x=run();x.OnDeinit(1);x.OnInit();x.click('demo');assert(!x.armed&&x.blocked)});
+for(let k of ['connected','permitted','on'])test('pause and resume '+k,()=>{
+ let x=run({positions:[pos(1,0),pos(2,0)]});x[k]=false;x.tick(3);assert.equal(x.orders.length,1);x[k]=true;x.tick(5);assert.equal(x.off,1)});
+test('account change',()=>{let x=run();x.login++;x.tick();assert(x.blocked&&!x.off&&!x.armed)});
+test('midnight unfinished',()=>{let x=run();x.utc=66600;x.tick();assert(x.blocked&&!x.off&&x.journal)});
+test('partial, final history required',()=>{let x=run({reply:'DONE_PARTIAL',history:false});x.tick(4);assert.equal(x.orders.length,1);x.history=true;x.reply='DONE';x.tick(4);assert.equal(x.off,1);assert.equal(x.orders.length,2)});
+test('reject limit',()=>{let x=run({reply:'REJECT'});x.tick(9);assert.equal(x.orders.length,4);assert(x.blocked&&!x.off)});
+test('timeout even if flat',()=>{let x=run({reply:'TIMEOUT'});x.positions=[];x.tick(16);assert(x.blocked&&!x.off&&x.orders.length===1)});
+test('cleanup new TWS entries',()=>{let x=run({IncludeNewPositions:true});x.positions.push(pos(2,-9999));x.tick();x.positions.push(pos(3,-9999));x.tick(6);assert.deepEqual(x.orders,[1,2,3]);assert.equal(x.off,1)});
+test('cleanup capped',()=>{let x=run({IncludeNewPositions:true});for(let i=2;i<=5;i++){x.positions.push(pos(i,0));x.tick()}assert(x.blocked&&!x.off&&x.orders.length===4)});
+test('late position before proof',()=>{let x=run({IncludeNewPositions:true,beforeProof:()=>x.positions.push(pos(3,1))});spin(x,3000);assert(!x.off&&x.blocked&&x.orders.length===4)});
+test('post-OFF race',()=>{let x=run({race:true});x.tick(4);assert(!x.on&&x.journal&&x.log.some(l=>l.includes('CRITICAL')))});
+test('flat shutdown once',()=>{let x=run();x.tick(8);assert(!x.armed&&!x.journal&&!x.on&&x.off===1)});
+test('explicit rejection followed by fill',()=>{let x=run({reply:'REJECT'});x.reply='DONE';x.tick(4);assert(x.orders.length===2&&x.off===1)});
+test('unmatched transaction ignored, matching completion accepted',()=>{
+ let x=run({reply:'TIMEOUT'});x.positions=[];
+ let tx={type:x.TRADE_TRANSACTION_REQUEST},q={position:1,comment:'BCG exit'},r={request_id:6,retcode:x.TRADE_RETCODE_DONE,order:1,volume:1};
+ x.OnTradeTransaction(tx,q,r);x.tick();assert(x.waiting&&!x.off);
+ r.request_id=5;x.OnTradeTransaction(tx,q,r);x.tick(3);assert(x.off===1&&x.orders.length===1)
+});
+test('different symbols and opposing signs',()=>{let a=pos(1,-950);a.sym='EURUSD';let x=run({positions:[a,pos(2,51)]});x.tick(6);assert.equal(x.off,1);assert.deepEqual(x.orders,[1,2])});
+test('permission lost before proof',()=>{let x=run({beforeProof:()=>x.permitted=false});x.tick(3);assert(x.blocked&&x.on&&!x.off)});
+test('account changed before proof',()=>{let x=run({beforeProof:()=>x.login=123});x.tick(3);assert(x.blocked&&x.on&&!x.off)});
+test('Live wrong login denied',()=>{let x=fixture();x.ccy='USC';x.mode=2;x.login=83;x.click('live');x.click('confirm');assert(!x.armed)});
+test('Live wrong server denied',()=>{let x=fixture();x.ccy='USC';x.mode=2;x.server='Broker2';x.click('live');x.click('confirm');assert(!x.armed)});
+test('Live mode mismatch denied',()=>{let x=fixture();x.ccy='USC';x.click('live');x.click('confirm');assert(!x.armed)});
+test('disarm mid-batch',()=>{let x=run({positions:[pos(1,0),pos(2,0)]});x.click('off');x.tick(6);assert(x.blocked&&x.journal&&x.orders.length===1&&!x.off)});
+test('daily expiration disabled-continuous mode',()=>{let x=run({positions:[],ContinuousDailyMonitoring:false});x.utc+=86400;x.positions.push(pos(1,5));x.tick();assert(!x.armed&&!x.orders.length)});
+const base=Date.UTC(2026,11,14)/1000;
+const lines=x=>x.log.filter(l=>l.includes(' decision='));
+const last=x=>lines(x).at(-1);
+function dryUSD(utc,positions=[pos(1,-60,3.30),pos(2,10),pos(3,-15),pos(4,5)]){
+ return run({utc:base+utc,DryRun:true,positions})
+}
+function isolated(x){assert.equal(x.orders.length,0);assert.equal(x.probes,0);assert.equal(x.off,0);assert(x.on&&!x.journal)}
+const would='WOULD_CLOSE_THEN_DISABLE_ALGO',wait='WAITING_FOR_IST_WINDOW';
+for(const [sec,u,i,w,d] of [[38699,'10:44:59','16:14:59','CLOSED',wait],[38700,'10:45:00','16:15:00','OPEN',would],
+ [66599,'18:29:59','23:59:59','OPEN',would],[66600,'18:30:00','00:00:00','CLOSED',wait]]){
+ test('dry USD '+u+' UTC => '+i+' IST '+w+' '+d,()=>{
+  let x=dryUSD(sec);
+  assert.equal(last(x),'BCG DRY UTC='+u+' IST='+i+' window='+w+' mode=DEMO currency=USD positions=4 basket=-56.70 threshold=-900.00 rule=AT_OR_ABOVE_THRESHOLD decision='+d+' event=MONITORING_STARTED IST_date=2026.12.'+(sec===66600?'15':'14'));
+  assert(x.armed);isolated(x)
+ })
+}
+test('one continuous session crosses both boundaries, suppresses duplicates, zero close/UI calls',()=>{
+ let x=dryUSD(38699);x.ContinuousDailyMonitoring=false;
+ for(const sec of [38699,38700,38702,66599,66600,66602]){x.utc=base+sec;x.tick()}
+ assert.equal(lines(x).length,3);assert(lines(x)[1].includes(would+' event=WINDOW_CHANGED'));
+ assert(last(x).includes('UTC=18:30:00 IST=00:00:00 window=CLOSED'));
+ assert(last(x).endsWith('decision=SESSION_EXPIRED_DISARMED event=WINDOW_CHANGED IST_date=2026.12.15'));
+ assert(!x.armed);isolated(x);console.log(lines(x).join('\n'))
+});
+test('decision changes only, basket noise suppressed, rearm starts fresh',()=>{
+ let x=dryUSD(38700,[pos(1,-901)]);x.tick(4);
+ for(const p of [-902,-900,-899,1,-900.00001]){x.positions[0].p=p;x.tick()}
+ x.positions=[];x.tick(3);
+ assert.deepEqual(lines(x).map(l=>l.split('decision=')[1].split(' ')[0]),['BELOW_THRESHOLD',would,'BELOW_THRESHOLD','NO_POSITIONS']);
+ assert(lines(x).slice(1).every(l=>l.includes('event=DECISION_CHANGED')));
+ x.click('off');x.click('demo');x.tick();assert(last(x).includes('MONITORING_STARTED'));isolated(x)
+});
+for(const real of [false,true])for(const p of [-901,-900.00001,-900,0,1,10000000]){
+ test((real?'Live USC mock':'Demo USD')+' dry '+p,()=>{
+  let x=fixture();x.DryRun=true;x.positions=[pos(1,p)];
+  if(real){x.mode=2;x.ccy='USC';x.click('live');x.click('confirm')}else{x.click('demo')}
+  x.tick();assert(last(x).includes(real?'mode=LIVE currency=USC':'mode=DEMO currency=USD'));
+  assert(last(x).includes('threshold=-900.00 rule=AT_OR_ABOVE_THRESHOLD decision='+(p>=-900?would:'BELOW_THRESHOLD')));isolated(x)
+ })
+}
+test('execution midnight during quote lookup blocks OrderSend',()=>{
+ let x=fixture();x.utc=66599;const quote=x.SymbolInfoTick;x.SymbolInfoTick=(s,t)=>{x.utc=66600;return quote(s,t)};
+ x.click('demo');x.tick(2);assert(!x.orders.length&&x.blocked&&!x.off)
+});
+test('execution midnight before shutdown proof blocks OFF',()=>{
+ let x=run({utc:66599,beforeProof:()=>x.utc=66600});x.tick(3);assert(x.blocked&&x.on&&!x.off)
+});
+test('midnight before shutdown blocks request',()=>{
+ let x=run({utc:66599});x.utc=66600;x.tick();assert(!x.operations.length&&x.blocked)
+});
+test('safe defaults and exactly two live enum values',()=>{
+ const x=fixture();assert.deepEqual(x.defaults,[true,false,true,false,x.DEMO_USD,x.USC,-900,-900]);
+ assert(!x.armed);assert.deepEqual(source.match(/enum BCGLiveUnit\s*\{([^}]+)\}/)[1].split(',').map(m=>m.trim().split('=')[0]),['USC','USD'])
+});
+const profiles=[['DEMO','USD'],['LIVE','USC'],['LIVE','USD']];
+function configured(mode,unit,limit,positions){
+ const x=fixture();x.utc=base+38700;x.ccy=unit;x.DryRun=true;x.positions=positions;
+ if(mode==='DEMO'){
+  x.DemoUSDThreshold=limit;x.LiveThreshold=123456789;x.click('demo')
+ }else{
+  x.mode=2;x.LiveCurrency=x[unit];x.LiveThreshold=limit;x.DemoUSDThreshold=-123456789;
+  x.click('live');assert(!x.armed);assert(x.lastStatus.includes('LIVE currency='+unit+' threshold='+x.Amount(limit)+' 42 Broker'));
+  x.click('confirm')
+ }
+ assert(x.armed);assert.equal(x.Limit(),limit);x.tick(3);isolated(x);assert.equal(lines(x).length,1);
+ assert(last(x).includes('mode='+mode+' currency='+unit+' '));
+ assert(last(x).includes('threshold='+x.Amount(limit)+' '));return x
+}
+for(const [mode,unit] of profiles){
+ const label=mode+' '+unit;
+ for(const limit of [-250,0,500]){
+  for(const p of [limit-0.00001,limit,limit+0.00001,1e8]){
+   test(label+' threshold='+limit+' basket='+p,()=>{
+    const x=configured(mode,unit,limit,[pos(1,p)]);
+    assert.equal(x.preview,p>=limit);assert(last(x).includes('decision='+(p>=limit?would:'BELOW_THRESHOLD')));
+    assert(last(x).includes('threshold='+limit.toFixed(2)+' '));
+    if(p===limit && limit===500)console.log(last(x))
+   })
+  }
+  test(label+' empty at '+limit,()=>{
+   const x=configured(mode,unit,limit,[]);assert(!x.preview&&last(x).includes('positions=0 basket=0.00')&&last(x).includes('decision=NO_POSITIONS'))
+  })
+ }
+ test(label+' swap and opposing tickets total exactly 500',()=>{
+  const x=configured(mode,unit,500,[pos(1,1000),pos(2,-501,1)]);assert(x.preview)
+ });
+ test(label+' preserves sub-cent, small and large finite inputs',()=>{
+  for(const n of [0.00000001,-0.00000001,12.34567,1.2345678901234567,1e100,-1e100]){
+   const x=configured(mode,unit,n,[pos(1,n)]);assert(x.preview);assert.equal(Number(last(x).split('threshold=')[1].split(' ')[0]),n)
+  }
+ });
+ test(label+' rejects nonfinite active threshold',()=>{
+  for(const n of [Infinity,-Infinity,NaN]){
+   const x=fixture();x.ccy=unit;
+   if(mode==='DEMO'){x.DemoUSDThreshold=n;x.click('demo')}
+   else{x.mode=2;x.LiveCurrency=x[unit];x.LiveThreshold=n;x.click('live');x.click('confirm')}
+   assert(!x.armed&&x.log.some(l=>l.includes('INVALID_THRESHOLD')));isolated(x)
+  }
+ });
+ test(label+' currency mismatch logged and refused',()=>{
+  const x=fixture();x.ccy=unit==='USD'?'USC':'USD';
+  if(mode==='DEMO')x.click('demo');else{x.mode=2;x.LiveCurrency=x[unit];x.click('live');x.click('confirm')}
+  assert(!x.armed&&x.log.some(l=>l.includes('CURRENCY_MISMATCH configured='+unit+' reported='+x.ccy)));isolated(x)
+ });
+ test(label+' mock execution honors selected threshold and finishes latched batch',()=>{
+  const x=fixture();x.ccy=unit;x.positions=[pos(1,800),pos(2,-301)];
+  if(mode==='DEMO'){x.DemoUSDThreshold=500;x.LiveThreshold=-999;x.click('demo')}
+  else{x.mode=2;x.LiveCurrency=x[unit];x.LiveThreshold=500;x.DemoUSDThreshold=-999;x.click('live');x.click('confirm')}
+  x.tick();assert(!x.orders.length);x.positions[1].p=-300;x.tick(6);assert.deepEqual(x.orders,[1,2]);assert.equal(x.off,1)
+ });
+}
+test('inactive inputs do not affect the authorized account',()=>{
+ const x=run({DryRun:true,DemoUSDThreshold:0,LiveThreshold:NaN,LiveCurrency:999,positions:[pos(1,0)]});
+ assert(x.armed&&x.preview);isolated(x);
+ const y=fixture();y.mode=2;y.DryRun=true;y.LiveCurrency=y.USD;y.LiveThreshold=0;y.DemoUSDThreshold=Infinity;y.DemoCurrency=999;
+ y.positions=[pos(1,0)];y.click('live');y.click('confirm');y.tick();assert(y.armed&&y.preview);isolated(y)
+});
+test('input reinitialization disarms and rearm uses new value',()=>{
+ const x=run({DryRun:true,DemoUSDThreshold:-250,positions:[pos(1,-100)]});assert(x.preview);
+ x.OnDeinit(5);x.DemoUSDThreshold=500;x.OnInit();x.tick();assert(!x.armed&&!x.preview);x.click('demo');x.tick();
+ assert(x.armed&&!x.preview&&last(x).includes('threshold=500.00 rule=AT_OR_ABOVE_THRESHOLD decision=BELOW_THRESHOLD'));isolated(x)
+});
+test('input change invalidates pending Live confirmation',()=>{
+ const x=fixture();x.mode=2;x.LiveCurrency=x.USD;x.click('live');x.OnDeinit(5);x.LiveThreshold=500;x.OnInit();x.click('confirm');assert(!x.armed);isolated(x)
+});
+test('currency changed after Live first click',()=>{
+ const x=fixture();x.mode=2;x.LiveCurrency=x.USD;x.click('live');x.ccy='USC';x.click('confirm');assert(!x.armed);isolated(x)
+});
+test('currency change before next ticket faults and leaves review marker',()=>{
+ const x=run({positions:[pos(1,0),pos(2,0)]});x.ccy='USC';x.tick(3);assert(!x.armed&&x.journal&&x.blocked&&x.orders.length===1&&!x.off)
+});
+test('midnight records unresolved ticket and incomplete cycle',()=>{
+ const x=run({reply:'TIMEOUT'});x.utc=66600;x.tick();assert(x.log.some(l=>l.includes('INCOMPLETE')&&l.includes('unresolved=true')));
+ assert(x.log.some(l=>l.includes('outstanding candidate 1 id=101')));assert(!x.off)
+});
+test('explicit USD Demo threshold -250 at 16:15 IST with four positions',()=>{
+ const x=configured('DEMO','USD',-250,[pos(1,-60,3.30),pos(2,10),pos(3,-15),pos(4,5)]);
+ assert(last(x).includes('positions=4 basket=-56.70 threshold=-250.00 rule=AT_OR_ABOVE_THRESHOLD decision='+would));console.log(last(x))
+});
+test('commit with switch still ON fails verification',()=>{
+ const x=run();x.ignoreOff=true;x.tick(4);assert(x.blocked&&x.journal&&x.on&&x.log.some(l=>l.includes('OFF verification timed out')))
+});
+test('no UI request on unresolved close even if reported flat',()=>{
+ const x=run({reply:'TIMEOUT'});x.positions=[];x.tick(20);assert(x.operations.length===0&&x.off===0&&x.journal&&x.blocked)
+});
+
+// v2.00. Time here is a deterministic monotonic event clock, not CPU time.
+function spin(x,ms){for(let i=0;i<ms;i+=50)x.advance()}
+test('16:15:01 IST',()=>{const x=dryUSD(38701);assert(last(x).includes('IST=16:15:01 window=OPEN')&&x.preview);isolated(x)});
+test('monitoring remains 2s during fast timer',()=>{
+ const x=fixture();x.DryRun=true;x.positions=[pos(1,-901)];x.click('demo');x.advance(0);
+ x.positions[0].p=-900;spin(x,1950);assert(!x.preview);x.advance();assert(x.preview);isolated(x)
+});
+test('continuous defaults ON, daily dry rollover, no implicit Live restoration',()=>{
+ const x=fixture();assert.equal(x.ContinuousDailyMonitoring,true);
+ x.DryRun=true;x.ContinuousDailyMonitoring=true;x.mode=2;x.ccy='USC';x.click('live');x.click('confirm');
+ for(let i=0;i<4;i++){
+  x.utc=base+i*86400+66599;x.tick();assert(x.preview&&x.armed);
+  x.utc++;x.tick();assert(!x.preview&&x.armed&&x.State().startsWith('WAITING FOR 4:15'));
+  x.utc=base+(i+1)*86400+38699;x.tick();assert(!x.preview);
+  x.utc++;x.tick();assert(x.preview&&x.armed)
+ }
+ x.OnDeinit(0);x.OnInit();x.tick();assert(!x.armed&&!x.confirmUntil);isolated(x)
+});
+test('continuous execution session goes idle overnight, then closes next day only',()=>{
+ const x=run({utc:66599,ContinuousDailyMonitoring:true,positions:[pos(1,-901)]});
+ x.utc++;x.positions[0].p=10;x.tick();assert(x.armed&&!x.orders.length&&!x.off);
+ x.utc=86400+38700;x.tick(3);assert(x.completed&&x.off===1&&!x.armed);
+ x.on=true;x.positions=[pos(2,100)];x.utc+=86400;x.tick();assert.deepEqual(x.orders,[1])
+});
+test('continuous midnight with ambiguous request faults despite reconnect next day',()=>{
+ const x=run({utc:66599,ContinuousDailyMonitoring:true,reply:'TIMEOUT'});x.connected=false;x.utc++;x.tick();
+ x.connected=true;x.utc+=38700;x.click('demo');x.tick();assert(x.blocked&&x.journal&&x.orders.length===1&&!x.off)
+});
+test('continuous midnight missed during suspended cycle still faults',()=>{
+ const x=run({ContinuousDailyMonitoring:true,delay:5000});x.utc+=86400;x.tick();assert(x.blocked&&!x.armed&&x.journal)
+});
+test('continuous explicit disarm and account switch do not auto-restore',()=>{
+ const x=run({ContinuousDailyMonitoring:true,positions:[]});x.click('off');x.utc+=86400;x.tick();assert(!x.armed);
+ x.click('demo');x.login++;x.tick();x.login--;x.tick();assert(!x.armed)
+});
+for(const p of [100000,10000,1000,100,1,0,-100,-500,-820.44,-899.99,-900,-900.01,-901,-1500,-5000])
+ test('recovery at -900 / '+p,()=>{const x=dryUSD(38700,[pos(1,p)]);assert.equal(x.preview,p>=-900);isolated(x)});
+for(const [mode,unit] of profiles){
+ test(mode+' '+unit+' decimal targets and one cent below',()=>{
+  for(const n of [-2500,-100,-5.125,0,0.125,500]){
+   assert(configured(mode,unit,n,[pos(1,n)]).preview);
+   assert(!configured(mode,unit,n,[pos(1,n-0.01)]).preview)
+  }
+ });
+ test(mode+' '+unit+' three fresh successful sessions on one attachment',()=>{
+  const x=fixture(),tokens=new Set();x.ccy=unit;x.mode=mode==='LIVE'?2:1;
+  x.LiveCurrency=x[unit];x.DemoUSDThreshold=-420;x.LiveThreshold=-85;
+  for(let i=1;i<=3;i++){
+   x.positions=[pos(i,25)];x.on=true;
+   if(mode==='LIVE'){x.click('confirm');assert(!x.armed);x.click('live');assert(!x.armed);x.click('confirm')}
+   else x.click('demo');
+   assert(x.armed&&x.processId);tokens.add(x.cycle);spin(x,400);
+   assert(x.completed&&!x.blocked&&!x.armed&&!x.processId&&!x.on&&!x.journal);
+   assert(!x.requestId&&!x.orderId&&!x.waiting&&!x.attempts&&!x.cycle&&!x.passes&&!x.batch.length);
+   assert(x.LiveThreshold===-85&&x.DemoUSDThreshold===-420&&x.LiveLogin===42&&x.DemoLogin===42);
+   assert.equal(x.off,i)
+  }
+  assert.equal(tokens.size,3);assert.equal(x.operations.filter(v=>v==='COMMIT').length,3);
+  x.click(mode==='LIVE'?'live':'demo');assert(!x.armed&&!x.on)
+ });
+}
+test('fault survives clicks and restart, external review followed by fresh manual arm',()=>{
+ const x=run({reply:'TIMEOUT'});spin(x,31000);assert(x.blocked&&x.journal);x.click('demo');assert(!x.armed);
+ x.OnDeinit(0);x.OnInit();assert(x.blocked);x.OnDeinit(0);
+ // Simulate operator reconciliation and archiving of the marker.
+ x.journal=false;x.common.markers.clear();x.positions=[];x.OnInit();assert(!x.blocked&&!x.armed);x.click('demo');assert(x.armed);
+});
+test('delayed confirmations keep only one order in flight',()=>{
+ const x=run({delay:1350,positions:[pos(1,0),pos(2,0)]});spin(x,1300);assert.deepEqual(x.orders,[1]);spin(x,1600);
+ assert(x.completed&&x.transfers[1]-x.transfers[0]===1350)
+});
+test('a late duplicate transaction for previous ticket cannot release the next one',()=>{
+ const x=run({delay:200,positions:[pos(1,0),pos(2,0)]});spin(x,200);
+ x.OnTradeTransaction({type:x.TRADE_TRANSACTION_REQUEST},{position:1,comment:'BCG exit'},{request_id:5,retcode:x.TRADE_RETCODE_REJECT});
+ assert(x.waiting&&x.requestId===6);spin(x,400);assert(x.completed&&x.orders.length===2)
+});
+test('no duplicate while awaiting final history; mismatched identifier faults',()=>{
+ const x=run({history:false,positions:[pos(1,0),pos(2,0)]});spin(x,500);assert.deepEqual(x.orders,[1]);
+ x.positions[0].id=555;x.history=true;spin(x,400);assert(x.blocked&&x.orders.length===1)
+});
+test('manual disarm while async result pending never starts another request',()=>{
+ const x=run({delay:650,positions:[pos(1,0),pos(2,0)]});x.click('off');spin(x,2000);
+ assert(!x.armed&&x.journal&&x.blocked&&x.orders.length===1&&!x.off)
+});
+for(const [reply,delay] of [['REQUOTE',500],['TOO_MANY_REQUESTS',2000],['PRICE_OFF',500]]){
+ test('bounded backoff '+reply,()=>{
+  const x=run({reply});x.reply='DONE';spin(x,delay-50);assert.equal(x.orders.length,1);
+  spin(x,300);assert.equal(x.transfers[1]-x.transfers[0],delay);assert(x.completed)
+ })
+}
+test('broker pacing can be slowed',()=>{
+ const x=run({MinCloseIntervalMs:800,positions:[pos(1,1),pos(2,1)]});spin(x,1100);
+ assert.equal(x.transfers[1]-x.transfers[0],800);assert(x.completed)
+});
+test('dashboard field and layout checks',()=>{
+ const x=fixture();x.DryRun=true;x.click('demo');x.advance();
+ for(const [width,height] of [[220,400],[360,340],[700,480]]){
+  x.width=width;x.height=height;x.OnChartEvent(x.CHARTEVENT_CHART_CHANGE,0,0,'');
+  let arr=['demo','live','confirm','off'].map(k=>x.ui['BCG.'+k]);
+  for(const a of arr)for(const b of arr)if(a!==b){
+   assert(Math.abs(a.OBJPROP_XDISTANCE-b.OBJPROP_XDISTANCE)>=a.OBJPROP_XSIZE ||
+          Math.abs(a.OBJPROP_YDISTANCE-b.OBJPROP_YDISTANCE)>=a.OBJPROP_YSIZE)
+  }
+  assert(x.ui['BCG.r0'].OBJPROP_TEXT.includes('BasketCloseGuard 2.02'));assert(x.ui['BCG.r1'].OBJPROP_TEXT.includes('DRY RUN'))
+ }
+});
+for(const n of [1,5,10,14,20,50,100])test('timed basket '+n,()=>{
+ const x=fixture();x.delay=100;x.positions=Array.from({length:n},(_,j)=>pos(j+1,1));
+ x.click('demo');const start=x.ms;x.advance(0);
+ while(!x.completed&&!x.blocked&&x.ms-start<500000)x.advance();
+ assert.equal(x.orders.length,n);assert.equal(new Set(x.orders).size,n);assert(x.completed&&!x.positions.length&&x.off===1);
+ assert.equal(x.transfers[0],start);
+ for(let i=1;i<n;i++)assert(x.transfers[i]-x.transfers[i-1]>=200&&x.transfers[i]>=x.fills[i-1]);
+ console.log('BASKET n='+n+' fill_ms='+ (x.fills.at(-1)-start)+' shutdown_ms='+ (x.stopAt-start)+' completed_ms='+ (x.ms-start))
+});
+test('invalid broker pacing refused during initialization',()=>{
+ for(const n of [0,49,60001]){let x=fixture();x.OnDeinit(5);x.MinCloseIntervalMs=n;assert.equal(x.OnInit(),'INIT_PARAMETERS_INCORRECT')}
+});
+test('already-closed server response waits for ticket disappearance without resending',()=>{
+ const x=run({reply:'POSITION_CLOSED'});spin(x,2500);assert.equal(x.orders.length,1);assert(x.waiting);
+ x.positions=[];spin(x,300);assert(x.completed&&x.orders.length===1)
+});
+function loss(mode,currency,limit,value,dry=true,time=38700){
+ const x=fixture();x.ExitRule=x.LOSS_BELOW_LIMIT_OR_PROFIT;x.DryRun=dry;x.utc=time;
+ x.ccy=currency;x.positions=value===null?[]:[pos(1,value)];
+ if(mode==='LIVE'){
+  x.mode=2;x.LiveCurrency=x[currency];x.LiveThreshold=limit;x.DemoUSDThreshold=0;
+  x.click('live');x.click('confirm')
+ }else{
+  x.DemoUSDThreshold=limit;x.LiveThreshold=1;x.click('demo')
+ }
+ x.tick();return x
+}
+for(const [mode,unit] of profiles){
+ for(const p of [-1500,-901,-900.00001,-900,-899.99,-500,-100,0,0.00001,1,500,1e9,null]){
+  test(mode+' '+unit+' strict loss/profit -900 basket='+p,()=>{
+   const x=loss(mode,unit,-900,p);
+   assert(x.armed);assert.equal(x.preview,p!==null&&(p< -900||p>0));
+   assert(last(x).includes('rule=LOSS_BELOW_LIMIT_OR_PROFIT'));
+   if(p===null)assert(last(x).includes('NO_POSITIONS'));isolated(x)
+  });
+ }
+ for(const limit of [0,0.1,1000,Infinity,NaN]){
+  test(mode+' '+unit+' rejects loss/profit limit '+limit,()=>{
+   const x=loss(mode,unit,limit,500,false);assert(!x.armed&&!x.orders.length&&!x.operations.length);
+   assert(x.log.some(m=>m.includes('INVALID_THRESHOLD')))
+  })
+ }
+ test(mode+' '+unit+' strict rule decimal, no rounding',()=>{
+  assert(!loss(mode,unit,-1.12345,-1.12345).preview);
+  assert(loss(mode,unit,-1.12345,-1.123451).preview)
+ });
+ test(mode+' '+unit+' default -250 and +500 examples',()=>{
+  for(const [limit,p,yes] of [[-250,-251,false],[-250,-250,true],[500,499,false],[500,500,true]])
+   assert.equal(configured(mode,unit,limit,[pos(1,p)]).preview,yes)
+ })
+}
+for(const [utc,yes] of [[38699,false],[38700,true],[66599,true],[66600,false]]){
+ test('loss/profit clock boundary UTC seconds '+utc,()=>{
+  const x=loss('DEMO','USD',-900,-901,false,utc);assert.equal(x.orders.length,Number(yes));
+  if(!yes)assert(x.State()==='WAITING FOR 4:15 PM IST'&&!x.operations.length)
+ })
+}
+for(const v of [-1000,-500,-100,1000]){
+ test('default comparator -900 basket='+v,()=>{const x=dryUSD(38700,[pos(1,v)]);assert.equal(x.preview,v>=-900);isolated(x)})
+}
+test('opening alone cannot trigger either rule',()=>{
+ for(const value of [0,1]){
+  const x=run({utc:38699,ExitRule:value,positions:[pos(1,value===0?-1000:-100)]});
+  x.utc++;x.tick(5);assert(!x.busy&&!x.orders.length&&!x.operations.length&&x.armed)
+ }
+});
+test('first eligible sample 1 second after the boundary',()=>{
+ const x=run({utc:38699});assert(!x.orders.length&&x.State()==='WAITING FOR 4:15 PM IST');
+ x.utc=38701;spin(x,1950);assert(!x.orders.length);x.advance();
+ assert.deepEqual(x.orders,[1]);assert(last(x).includes('IST=16:15:01 window=OPEN'))
+});
+test('Saturday and Sunday, continued waiting without a market tick',()=>{
+ const x=fixture();x.DryRun=true;x.utc=Date.UTC(2026,11,19,10,44,59)/1000;x.click('demo');x.tick();
+ for(let i=0;i<2;i++){
+  assert(!x.preview);x.utc++;x.tick();assert(x.preview);
+  x.utc+=27900;x.tick();assert(x.armed&&!x.preview);
+  x.utc+=58499;x.tick()
+ }
+ isolated(x)
+});
+test('loss rule stays latched when residual lies inside wait range',()=>{
+ const x=run({ExitRule:1,positions:[pos(1,300),pos(2,-200)]});spin(x,600);
+ assert.deepEqual(x.orders,[1,2]);assert(x.completed)
+});
+test('midnight while async fill in flight drains late result read-only',()=>{
+ const x=run({utc:66599,delay:300,positions:[pos(1,-100),pos(2,-100)]});x.utc=66600;
+ x.advance();assert(x.blocked&&x.waiting&&x.reviewUntil>0);
+ spin(x,500);assert(x.blocked&&x.journal&&!x.waiting&&!x.armed&&!x.operations.length&&x.orders.length===1);
+ assert(x.log.some(m=>m.includes('REVIEW response')&&m.includes('still open=false')))
+});
+test('midnight rejection cannot retry',()=>{
+ const x=run({utc:66599,delay:250,reply:'REJECT'});x.utc=66600;spin(x,3000);
+ assert(x.blocked&&x.orders.length===1&&!x.operations.length&&x.log.some(l=>l.includes('late rejection')))
+});
+test('midnight before UI commit cancels staged change',()=>{
+ const x=run({utc:66599,beforeCommit:()=>x.utc=66600});spin(x,250);
+ assert.deepEqual(x.operations,['OPTIONS','UNCHECK','CANCEL']);assert(x.on&&x.blocked&&x.journal)
+});
+test('DLL denied dry model never calls Win32',()=>{
+ const x=run({DryRun:true,dll:false,globalDLL:false});assert(x.preview);isolated(x)
+});
+for(const opt of [{otherRoot:true},{otherChart:true},{menu:false},{duplicateMenu:true},{command:0},{command:65535},{root:313}])
+ test('reject bad process, terminal or menu '+JSON.stringify(opt),()=>{
+  const x=run(opt);assert(!x.armed&&!x.orders.length&&!x.operations.length&&!x.off)
+ });
+for(const opt of [{otherDialog:true},{missing:true},{duplicateControl:true},{initialCheck:2},{initialCheck:0},{readFailure:true},{stuck:true},{postFailure:true},{hung:true},{commitFailure:true},{ignoreOff:true}])
+ test('UI verification blocks success '+JSON.stringify(opt),()=>{
+  const x=run(opt);spin(x,7000);assert(x.blocked&&!x.completed&&x.on&&!x.off);
+  if(opt.stuck||opt.commitFailure||opt.ignoreOff)assert(x.journal&&x.orders.length===1);
+  else assert(!x.journal&&!x.orders.length&&!x.operations.length);
+  assert(x.operations.filter(o=>o==='COMMIT').length<=1)
+ });
+test('terminal replaced after arm prevents first send',()=>{
+ const x=fixture();x.click('demo');x.otherRoot=true;x.advance();assert(!x.armed&&!x.orders.length&&!x.operations.length)
+});
+test('terminal changes during batch',()=>{
+ const x=run({positions:[pos(1,0),pos(2,0)]});x.otherChart=true;spin(x,500);
+ assert(x.blocked&&!x.operations.length&&x.orders.length===1)
+});
+test('DLL permission lost during closing',()=>{
+ const x=run();x.dll=false;spin(x,500);assert(x.blocked&&!x.operations.length)
+});
+test('changed options command prevents shutdown',()=>{
+ const x=run();x.command=44;spin(x,500);assert(x.blocked&&!x.operations.length)
+});
+test('global already OFF after final fill stays OFF without a UI command',()=>{
+ const x=run();x.on=false;spin(x,250);assert(x.completed&&!x.operations.length&&!x.on&&!x.off)
+});
+test('already OFF while dialog is opening cancels without a commit',()=>{
+ const x=run({beforeProof:()=>x.on=false});spin(x,250);
+ assert(x.completed&&!x.on&&!x.off);assert.deepEqual(x.operations,['OPTIONS','CANCEL'])
+});
+test('open position between uncheck and commit prevents saving',()=>{
+ const x=run({IncludeNewPositions:true,beforeCommit:()=>x.positions.push(pos(2,-5))});spin(x,3000);
+ assert(x.blocked&&x.on&&!x.off&&!x.operations.includes('COMMIT')&&x.journal)
+});
+test('positive global readback and zero positions both mandatory',()=>{
+ const x=run();spin(x,500);assert.deepEqual(x.operations,['OPTIONS','UNCHECK','COMMIT']);
+ assert(x.completed&&!x.on&&!x.journal&&!x.positions.length&&x.State()==='COMPLETED - ALGO OFF')
+});
+test('no dry UI including manual Live confirmation and repeated monitoring',()=>{
+ const x=loss('LIVE','USC',-2500,1);x.tick(50);assert(x.preview&&!x.operations.length);isolated(x)
+});
+test('new defaults and invalid enum protection',()=>{
+ const x=fixture();assert.equal(x.ExitRule,x.AT_OR_ABOVE_THRESHOLD);assert.equal(x.MinCloseIntervalMs,200);
+ x.ExitRule=99;x.click('demo');assert(!x.armed)
+});
+test('stable sample rejects duplicate tickets and IDs',()=>{
+ for(const positions of [[pos(1,1),pos(1,1)],[pos(1,1),{...pos(2,1),id:101}]]){
+  const x=run({positions});assert(!x.orders.length&&last(x).includes('UNSTABLE_SNAPSHOT'))
+ }
+});
+test('negative threshold empty execution-mode basket in both rules stays idle',()=>{
+ for(const rule of [0,1]){
+  const x=run({ExitRule:rule,positions:[]});x.tick(10);
+  assert(!x.orders.length&&x.armed&&!x.operations.length&&x.on&&!x.journal)
+ }
+});
+test('permission read failure cannot masquerade as OFF',()=>{
+ const x=run();x.badFlag=true;spin(x,250);assert(x.blocked&&!x.completed&&!x.off)
