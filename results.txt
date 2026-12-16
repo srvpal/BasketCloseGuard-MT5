@@ -1,0 +1,643 @@
+PASS 16:14:59 IST sends=0
+PASS 16:15:00 IST sends=1
+PASS 23:59:59 IST sends=1
+PASS 00:00:00 IST sends=0
+PASS -901 USD sends=0
+PASS -900.00001 USD sends=0
+PASS -900 USD sends=1
+PASS -899 USD sends=1
+PASS -820.44 USD sends=1
+PASS 0 USD sends=1
+PASS 1 USD sends=1
+PASS 10000 USD sends=1
+PASS empty
+PASS Algo OFF
+PASS swap included
+PASS mixed +200 -1101 swap +1, hedged, latched below threshold
+PASS USD Demo threshold
+PASS arm refused login
+PASS arm refused server
+PASS arm refused ccy
+PASS arm refused mode
+PASS arm refused hedge
+PASS arm refused dll
+PASS global default off with individual DLL permission allowed
+PASS Live requires both clicks, fresh only, USC default
+PASS Live USD rejected when USC selected
+PASS dry isolation
+PASS duplicate lock
+PASS manual disarm
+PASS restart review
+PASS pause and resume connected
+PASS pause and resume permitted
+PASS pause and resume on
+PASS account change
+PASS midnight unfinished
+PASS partial, final history required
+PASS reject limit
+PASS timeout even if flat
+PASS cleanup new TWS entries
+PASS cleanup capped
+PASS late position before proof
+PASS post-OFF race
+PASS flat shutdown once
+PASS explicit rejection followed by fill
+PASS unmatched transaction ignored, matching completion accepted
+PASS different symbols and opposing signs
+PASS permission lost before proof
+PASS account changed before proof
+PASS Live wrong login denied
+PASS Live wrong server denied
+PASS Live mode mismatch denied
+PASS disarm mid-batch
+PASS daily expiration disabled-continuous mode
+PASS dry USD 10:44:59 UTC => 16:14:59 IST CLOSED WAITING_FOR_IST_WINDOW
+PASS dry USD 10:45:00 UTC => 16:15:00 IST OPEN WOULD_CLOSE_THEN_DISABLE_ALGO
+PASS dry USD 18:29:59 UTC => 23:59:59 IST OPEN WOULD_CLOSE_THEN_DISABLE_ALGO
+PASS dry USD 18:30:00 UTC => 00:00:00 IST CLOSED WAITING_FOR_IST_WINDOW
+BCG DRY UTC=10:44:59 IST=16:14:59 window=CLOSED mode=DEMO currency=USD positions=4 basket=-56.70 threshold=-900.00 rule=AT_OR_ABOVE_THRESHOLD decision=WAITING_FOR_IST_WINDOW event=MONITORING_STARTED IST_date=2026.12.14
+BCG DRY UTC=10:45:00 IST=16:15:00 window=OPEN mode=DEMO currency=USD positions=4 basket=-56.70 threshold=-900.00 rule=AT_OR_ABOVE_THRESHOLD decision=WOULD_CLOSE_THEN_DISABLE_ALGO event=WINDOW_CHANGED IST_date=2026.12.14
+BCG DRY UTC=18:30:00 IST=00:00:00 window=CLOSED mode=DEMO currency=USD positions=4 basket=-56.70 threshold=-900.00 rule=AT_OR_ABOVE_THRESHOLD decision=SESSION_EXPIRED_DISARMED event=WINDOW_CHANGED IST_date=2026.12.15
+PASS one continuous session crosses both boundaries, suppresses duplicates, zero close/UI calls
+PASS decision changes only, basket noise suppressed, rearm starts fresh
+PASS Demo USD dry -901
+PASS Demo USD dry -900.00001
+PASS Demo USD dry -900
+PASS Demo USD dry 0
+PASS Demo USD dry 1
+PASS Demo USD dry 10000000
+PASS Live USC mock dry -901
+PASS Live USC mock dry -900.00001
+PASS Live USC mock dry -900
+PASS Live USC mock dry 0
+PASS Live USC mock dry 1
+PASS Live USC mock dry 10000000
+PASS execution midnight during quote lookup blocks OrderSend
+PASS execution midnight before shutdown proof blocks OFF
+PASS midnight before shutdown blocks request
+PASS safe defaults and exactly two live enum values
+PASS DEMO USD threshold=-250 basket=-250.00001
+PASS DEMO USD threshold=-250 basket=-250
+PASS DEMO USD threshold=-250 basket=-249.99999
+PASS DEMO USD threshold=-250 basket=100000000
+PASS DEMO USD empty at -250
+PASS DEMO USD threshold=0 basket=-0.00001
+PASS DEMO USD threshold=0 basket=0
+PASS DEMO USD threshold=0 basket=0.00001
+PASS DEMO USD threshold=0 basket=100000000
+PASS DEMO USD empty at 0
+PASS DEMO USD threshold=500 basket=499.99999
+BCG DRY UTC=10:45:00 IST=16:15:00 window=OPEN mode=DEMO currency=USD positions=1 basket=500.00 threshold=500.00 rule=AT_OR_ABOVE_THRESHOLD decision=WOULD_CLOSE_THEN_DISABLE_ALGO event=MONITORING_STARTED IST_date=2026.12.14
+PASS DEMO USD threshold=500 basket=500
+PASS DEMO USD threshold=500 basket=500.00001
+PASS DEMO USD threshold=500 basket=100000000
+PASS DEMO USD empty at 500
+PASS DEMO USD swap and opposing tickets total exactly 500
+PASS DEMO USD preserves sub-cent, small and large finite inputs
+PASS DEMO USD rejects nonfinite active threshold
+PASS DEMO USD currency mismatch logged and refused
+PASS DEMO USD mock execution honors selected threshold and finishes latched batch
+PASS LIVE USC threshold=-250 basket=-250.00001
+PASS LIVE USC threshold=-250 basket=-250
+PASS LIVE USC threshold=-250 basket=-249.99999
+PASS LIVE USC threshold=-250 basket=100000000
+PASS LIVE USC empty at -250
+PASS LIVE USC threshold=0 basket=-0.00001
+PASS LIVE USC threshold=0 basket=0
+PASS LIVE USC threshold=0 basket=0.00001
+PASS LIVE USC threshold=0 basket=100000000
+PASS LIVE USC empty at 0
+PASS LIVE USC threshold=500 basket=499.99999
+BCG DRY UTC=10:45:00 IST=16:15:00 window=OPEN mode=LIVE currency=USC positions=1 basket=500.00 threshold=500.00 rule=AT_OR_ABOVE_THRESHOLD decision=WOULD_CLOSE_THEN_DISABLE_ALGO event=MONITORING_STARTED IST_date=2026.12.14
+PASS LIVE USC threshold=500 basket=500
+PASS LIVE USC threshold=500 basket=500.00001
+PASS LIVE USC threshold=500 basket=100000000
+PASS LIVE USC empty at 500
+PASS LIVE USC swap and opposing tickets total exactly 500
+PASS LIVE USC preserves sub-cent, small and large finite inputs
+PASS LIVE USC rejects nonfinite active threshold
+PASS LIVE USC currency mismatch logged and refused
+PASS LIVE USC mock execution honors selected threshold and finishes latched batch
+PASS LIVE USD threshold=-250 basket=-250.00001
+PASS LIVE USD threshold=-250 basket=-250
+PASS LIVE USD threshold=-250 basket=-249.99999
+PASS LIVE USD threshold=-250 basket=100000000
+PASS LIVE USD empty at -250
+PASS LIVE USD threshold=0 basket=-0.00001
+PASS LIVE USD threshold=0 basket=0
+PASS LIVE USD threshold=0 basket=0.00001
+PASS LIVE USD threshold=0 basket=100000000
+PASS LIVE USD empty at 0
+PASS LIVE USD threshold=500 basket=499.99999
+BCG DRY UTC=10:45:00 IST=16:15:00 window=OPEN mode=LIVE currency=USD positions=1 basket=500.00 threshold=500.00 rule=AT_OR_ABOVE_THRESHOLD decision=WOULD_CLOSE_THEN_DISABLE_ALGO event=MONITORING_STARTED IST_date=2026.12.14
+PASS LIVE USD threshold=500 basket=500
+PASS LIVE USD threshold=500 basket=500.00001
+PASS LIVE USD threshold=500 basket=100000000
+PASS LIVE USD empty at 500
+PASS LIVE USD swap and opposing tickets total exactly 500
+PASS LIVE USD preserves sub-cent, small and large finite inputs
+PASS LIVE USD rejects nonfinite active threshold
+PASS LIVE USD currency mismatch logged and refused
+PASS LIVE USD mock execution honors selected threshold and finishes latched batch
+PASS inactive inputs do not affect the authorized account
+PASS input reinitialization disarms and rearm uses new value
+PASS input change invalidates pending Live confirmation
+PASS currency changed after Live first click
+PASS currency change before next ticket faults and leaves review marker
+PASS midnight records unresolved ticket and incomplete cycle
+BCG DRY UTC=10:45:00 IST=16:15:00 window=OPEN mode=DEMO currency=USD positions=4 basket=-56.70 threshold=-250.00 rule=AT_OR_ABOVE_THRESHOLD decision=WOULD_CLOSE_THEN_DISABLE_ALGO event=MONITORING_STARTED IST_date=2026.12.14
+PASS explicit USD Demo threshold -250 at 16:15 IST with four positions
+PASS commit with switch still ON fails verification
+PASS no UI request on unresolved close even if reported flat
+PASS 16:15:01 IST
+PASS monitoring remains 2s during fast timer
+PASS continuous defaults ON, daily dry rollover, no implicit Live restoration
+PASS continuous execution session goes idle overnight, then closes next day only
+PASS continuous midnight with ambiguous request faults despite reconnect next day
+PASS continuous midnight missed during suspended cycle still faults
+PASS continuous explicit disarm and account switch do not auto-restore
+PASS recovery at -900 / 100000
+PASS recovery at -900 / 10000
+PASS recovery at -900 / 1000
+PASS recovery at -900 / 100
+PASS recovery at -900 / 1
+PASS recovery at -900 / 0
+PASS recovery at -900 / -100
+PASS recovery at -900 / -500
+PASS recovery at -900 / -820.44
+PASS recovery at -900 / -899.99
+PASS recovery at -900 / -900
+PASS recovery at -900 / -900.01
+PASS recovery at -900 / -901
+PASS recovery at -900 / -1500
+PASS recovery at -900 / -5000
+PASS DEMO USD decimal targets and one cent below
+PASS DEMO USD three fresh successful sessions on one attachment
+PASS LIVE USC decimal targets and one cent below
+PASS LIVE USC three fresh successful sessions on one attachment
+PASS LIVE USD decimal targets and one cent below
+PASS LIVE USD three fresh successful sessions on one attachment
+PASS fault survives clicks and restart, external review followed by fresh manual arm
+PASS delayed confirmations keep only one order in flight
+PASS a late duplicate transaction for previous ticket cannot release the next one
+PASS no duplicate while awaiting final history; mismatched identifier faults
+PASS manual disarm while async result pending never starts another request
+PASS bounded backoff REQUOTE
+PASS bounded backoff TOO_MANY_REQUESTS
+PASS bounded backoff PRICE_OFF
+PASS broker pacing can be slowed
+PASS dashboard field and layout checks
+BASKET n=1 fill_ms=100 shutdown_ms=100 completed_ms=250
+PASS timed basket 1
+BASKET n=5 fill_ms=900 shutdown_ms=900 completed_ms=1050
+PASS timed basket 5
+BASKET n=10 fill_ms=1900 shutdown_ms=1900 completed_ms=2050
+PASS timed basket 10
+BASKET n=14 fill_ms=2700 shutdown_ms=2700 completed_ms=2850
+PASS timed basket 14
+BASKET n=20 fill_ms=3900 shutdown_ms=3900 completed_ms=4050
+PASS timed basket 20
+BASKET n=50 fill_ms=9900 shutdown_ms=9900 completed_ms=10050
+PASS timed basket 50
+BASKET n=100 fill_ms=19900 shutdown_ms=19900 completed_ms=20050
+PASS timed basket 100
+PASS invalid broker pacing refused during initialization
+PASS already-closed server response waits for ticket disappearance without resending
+PASS DEMO USD strict loss/profit -900 basket=-1500
+PASS DEMO USD strict loss/profit -900 basket=-901
+PASS DEMO USD strict loss/profit -900 basket=-900.00001
+PASS DEMO USD strict loss/profit -900 basket=-900
+PASS DEMO USD strict loss/profit -900 basket=-899.99
+PASS DEMO USD strict loss/profit -900 basket=-500
+PASS DEMO USD strict loss/profit -900 basket=-100
+PASS DEMO USD strict loss/profit -900 basket=0
+PASS DEMO USD strict loss/profit -900 basket=0.00001
+PASS DEMO USD strict loss/profit -900 basket=1
+PASS DEMO USD strict loss/profit -900 basket=500
+PASS DEMO USD strict loss/profit -900 basket=1000000000
+PASS DEMO USD strict loss/profit -900 basket=null
+PASS DEMO USD rejects loss/profit limit 0
+PASS DEMO USD rejects loss/profit limit 0.1
+PASS DEMO USD rejects loss/profit limit 1000
+PASS DEMO USD rejects loss/profit limit Infinity
+PASS DEMO USD rejects loss/profit limit NaN
+PASS DEMO USD strict rule decimal, no rounding
+PASS DEMO USD default -250 and +500 examples
+PASS LIVE USC strict loss/profit -900 basket=-1500
+PASS LIVE USC strict loss/profit -900 basket=-901
+PASS LIVE USC strict loss/profit -900 basket=-900.00001
+PASS LIVE USC strict loss/profit -900 basket=-900
+PASS LIVE USC strict loss/profit -900 basket=-899.99
+PASS LIVE USC strict loss/profit -900 basket=-500
+PASS LIVE USC strict loss/profit -900 basket=-100
+PASS LIVE USC strict loss/profit -900 basket=0
+PASS LIVE USC strict loss/profit -900 basket=0.00001
+PASS LIVE USC strict loss/profit -900 basket=1
+PASS LIVE USC strict loss/profit -900 basket=500
+PASS LIVE USC strict loss/profit -900 basket=1000000000
+PASS LIVE USC strict loss/profit -900 basket=null
+PASS LIVE USC rejects loss/profit limit 0
+PASS LIVE USC rejects loss/profit limit 0.1
+PASS LIVE USC rejects loss/profit limit 1000
+PASS LIVE USC rejects loss/profit limit Infinity
+PASS LIVE USC rejects loss/profit limit NaN
+PASS LIVE USC strict rule decimal, no rounding
+PASS LIVE USC default -250 and +500 examples
+PASS LIVE USD strict loss/profit -900 basket=-1500
+PASS LIVE USD strict loss/profit -900 basket=-901
+PASS LIVE USD strict loss/profit -900 basket=-900.00001
+PASS LIVE USD strict loss/profit -900 basket=-900
+PASS LIVE USD strict loss/profit -900 basket=-899.99
+PASS LIVE USD strict loss/profit -900 basket=-500
+PASS LIVE USD strict loss/profit -900 basket=-100
+PASS LIVE USD strict loss/profit -900 basket=0
+PASS LIVE USD strict loss/profit -900 basket=0.00001
+PASS LIVE USD strict loss/profit -900 basket=1
+PASS LIVE USD strict loss/profit -900 basket=500
+PASS LIVE USD strict loss/profit -900 basket=1000000000
+PASS LIVE USD strict loss/profit -900 basket=null
+PASS LIVE USD rejects loss/profit limit 0
+PASS LIVE USD rejects loss/profit limit 0.1
+PASS LIVE USD rejects loss/profit limit 1000
+PASS LIVE USD rejects loss/profit limit Infinity
+PASS LIVE USD rejects loss/profit limit NaN
+PASS LIVE USD strict rule decimal, no rounding
+PASS LIVE USD default -250 and +500 examples
+PASS loss/profit clock boundary UTC seconds 38699
+PASS loss/profit clock boundary UTC seconds 38700
+PASS loss/profit clock boundary UTC seconds 66599
+PASS loss/profit clock boundary UTC seconds 66600
+PASS default comparator -900 basket=-1000
+PASS default comparator -900 basket=-500
+PASS default comparator -900 basket=-100
+PASS default comparator -900 basket=1000
+PASS opening alone cannot trigger either rule
+PASS first eligible sample 1 second after the boundary
+PASS Saturday and Sunday, continued waiting without a market tick
+PASS loss rule stays latched when residual lies inside wait range
+PASS midnight while async fill in flight drains late result read-only
+PASS midnight rejection cannot retry
+PASS midnight before UI commit cancels staged change
+PASS DLL denied dry model never calls Win32
+PASS reject bad process, terminal or menu {"otherRoot":true}
+PASS reject bad process, terminal or menu {"otherChart":true}
+PASS reject bad process, terminal or menu {"menu":false}
+PASS reject bad process, terminal or menu {"duplicateMenu":true}
+PASS reject bad process, terminal or menu {"command":0}
+PASS reject bad process, terminal or menu {"command":65535}
+PASS reject bad process, terminal or menu {"root":313}
+PASS UI verification blocks success {"otherDialog":true}
+PASS UI verification blocks success {"missing":true}
+PASS UI verification blocks success {"duplicateControl":true}
+PASS UI verification blocks success {"initialCheck":2}
+PASS UI verification blocks success {"initialCheck":0}
+PASS UI verification blocks success {"readFailure":true}
+PASS UI verification blocks success {"stuck":true}
+PASS UI verification blocks success {"postFailure":true}
+PASS UI verification blocks success {"hung":true}
+PASS UI verification blocks success {"commitFailure":true}
+PASS UI verification blocks success {"ignoreOff":true}
+PASS terminal replaced after arm prevents first send
+PASS terminal changes during batch
+PASS DLL permission lost during closing
+PASS changed options command prevents shutdown
+PASS global already OFF after final fill stays OFF without a UI command
+PASS already OFF while dialog is opening cancels without a commit
+PASS open position between uncheck and commit prevents saving
+PASS positive global readback and zero positions both mandatory
+PASS no dry UI including manual Live confirmation and repeated monitoring
+PASS new defaults and invalid enum protection
+PASS stable sample rejects duplicate tickets and IDs
+PASS negative threshold empty execution-mode basket in both rules stays idle
+PASS permission read failure cannot masquerade as OFF
+PASS position count error cannot masquerade as flat
+PASS manual restoration after success never displays stale OFF
+END carried-forward scenarios: 300
+PASS MONEY DEMO/USD rule=0 cents=10,20,-30 order=012
+PASS MONEY DEMO/USD rule=0 cents=10,20,-30 order=021
+PASS MONEY DEMO/USD rule=0 cents=10,20,-30 order=102
+PASS MONEY DEMO/USD rule=0 cents=10,20,-30 order=120
+PASS MONEY DEMO/USD rule=0 cents=10,20,-30 order=201
+PASS MONEY DEMO/USD rule=0 cents=10,20,-30 order=210
+PASS MONEY DEMO/USD rule=0 cents=-50001,-49991,9992 order=012
+PASS MONEY DEMO/USD rule=0 cents=-50001,-49991,9992 order=021
+PASS MONEY DEMO/USD rule=0 cents=-50001,-49991,9992 order=102
+PASS MONEY DEMO/USD rule=0 cents=-50001,-49991,9992 order=120
+PASS MONEY DEMO/USD rule=0 cents=-50001,-49991,9992 order=201
+PASS MONEY DEMO/USD rule=0 cents=-50001,-49991,9992 order=210
+PASS MONEY DEMO/USD rule=0 mixed swaps around 0 offset -1e-12
+PASS MONEY DEMO/USD rule=0 mixed swaps around 0 offset 0e-12
+PASS MONEY DEMO/USD rule=0 mixed swaps around 0 offset 1e-12
+PASS MONEY DEMO/USD rule=0 mixed swaps around -900 offset -1e-12
+PASS MONEY DEMO/USD rule=0 mixed swaps around -900 offset 0e-12
+PASS MONEY DEMO/USD rule=0 mixed swaps around -900 offset 1e-12
+PASS MONEY DEMO/USD rule=1 cents=10,20,-30 order=012
+PASS MONEY DEMO/USD rule=1 cents=10,20,-30 order=021
+PASS MONEY DEMO/USD rule=1 cents=10,20,-30 order=102
+PASS MONEY DEMO/USD rule=1 cents=10,20,-30 order=120
+PASS MONEY DEMO/USD rule=1 cents=10,20,-30 order=201
+PASS MONEY DEMO/USD rule=1 cents=10,20,-30 order=210
+PASS MONEY DEMO/USD rule=1 cents=-50001,-49991,9992 order=012
+PASS MONEY DEMO/USD rule=1 cents=-50001,-49991,9992 order=021
+PASS MONEY DEMO/USD rule=1 cents=-50001,-49991,9992 order=102
+PASS MONEY DEMO/USD rule=1 cents=-50001,-49991,9992 order=120
+PASS MONEY DEMO/USD rule=1 cents=-50001,-49991,9992 order=201
+PASS MONEY DEMO/USD rule=1 cents=-50001,-49991,9992 order=210
+PASS MONEY DEMO/USD rule=1 mixed swaps around 0 offset -1e-12
+PASS MONEY DEMO/USD rule=1 mixed swaps around 0 offset 0e-12
+PASS MONEY DEMO/USD rule=1 mixed swaps around 0 offset 1e-12
+PASS MONEY DEMO/USD rule=1 mixed swaps around -900 offset -1e-12
+PASS MONEY DEMO/USD rule=1 mixed swaps around -900 offset 0e-12
+PASS MONEY DEMO/USD rule=1 mixed swaps around -900 offset 1e-12
+PASS MONEY LIVE/USC rule=0 cents=10,20,-30 order=012
+PASS MONEY LIVE/USC rule=0 cents=10,20,-30 order=021
+PASS MONEY LIVE/USC rule=0 cents=10,20,-30 order=102
+PASS MONEY LIVE/USC rule=0 cents=10,20,-30 order=120
+PASS MONEY LIVE/USC rule=0 cents=10,20,-30 order=201
+PASS MONEY LIVE/USC rule=0 cents=10,20,-30 order=210
+PASS MONEY LIVE/USC rule=0 cents=-50001,-49991,9992 order=012
+PASS MONEY LIVE/USC rule=0 cents=-50001,-49991,9992 order=021
+PASS MONEY LIVE/USC rule=0 cents=-50001,-49991,9992 order=102
+PASS MONEY LIVE/USC rule=0 cents=-50001,-49991,9992 order=120
+PASS MONEY LIVE/USC rule=0 cents=-50001,-49991,9992 order=201
+PASS MONEY LIVE/USC rule=0 cents=-50001,-49991,9992 order=210
+PASS MONEY LIVE/USC rule=0 mixed swaps around 0 offset -1e-12
+PASS MONEY LIVE/USC rule=0 mixed swaps around 0 offset 0e-12
+PASS MONEY LIVE/USC rule=0 mixed swaps around 0 offset 1e-12
+PASS MONEY LIVE/USC rule=0 mixed swaps around -900 offset -1e-12
+PASS MONEY LIVE/USC rule=0 mixed swaps around -900 offset 0e-12
+PASS MONEY LIVE/USC rule=0 mixed swaps around -900 offset 1e-12
+PASS MONEY LIVE/USC rule=1 cents=10,20,-30 order=012
+PASS MONEY LIVE/USC rule=1 cents=10,20,-30 order=021
+PASS MONEY LIVE/USC rule=1 cents=10,20,-30 order=102
+PASS MONEY LIVE/USC rule=1 cents=10,20,-30 order=120
+PASS MONEY LIVE/USC rule=1 cents=10,20,-30 order=201
+PASS MONEY LIVE/USC rule=1 cents=10,20,-30 order=210
+PASS MONEY LIVE/USC rule=1 cents=-50001,-49991,9992 order=012
+PASS MONEY LIVE/USC rule=1 cents=-50001,-49991,9992 order=021
+PASS MONEY LIVE/USC rule=1 cents=-50001,-49991,9992 order=102
+PASS MONEY LIVE/USC rule=1 cents=-50001,-49991,9992 order=120
+PASS MONEY LIVE/USC rule=1 cents=-50001,-49991,9992 order=201
+PASS MONEY LIVE/USC rule=1 cents=-50001,-49991,9992 order=210
+PASS MONEY LIVE/USC rule=1 mixed swaps around 0 offset -1e-12
+PASS MONEY LIVE/USC rule=1 mixed swaps around 0 offset 0e-12
+PASS MONEY LIVE/USC rule=1 mixed swaps around 0 offset 1e-12
+PASS MONEY LIVE/USC rule=1 mixed swaps around -900 offset -1e-12
+PASS MONEY LIVE/USC rule=1 mixed swaps around -900 offset 0e-12
+PASS MONEY LIVE/USC rule=1 mixed swaps around -900 offset 1e-12
+PASS MONEY LIVE/USD rule=0 cents=10,20,-30 order=012
+PASS MONEY LIVE/USD rule=0 cents=10,20,-30 order=021
+PASS MONEY LIVE/USD rule=0 cents=10,20,-30 order=102
+PASS MONEY LIVE/USD rule=0 cents=10,20,-30 order=120
+PASS MONEY LIVE/USD rule=0 cents=10,20,-30 order=201
+PASS MONEY LIVE/USD rule=0 cents=10,20,-30 order=210
+PASS MONEY LIVE/USD rule=0 cents=-50001,-49991,9992 order=012
+PASS MONEY LIVE/USD rule=0 cents=-50001,-49991,9992 order=021
+PASS MONEY LIVE/USD rule=0 cents=-50001,-49991,9992 order=102
+PASS MONEY LIVE/USD rule=0 cents=-50001,-49991,9992 order=120
+PASS MONEY LIVE/USD rule=0 cents=-50001,-49991,9992 order=201
+PASS MONEY LIVE/USD rule=0 cents=-50001,-49991,9992 order=210
+PASS MONEY LIVE/USD rule=0 mixed swaps around 0 offset -1e-12
+PASS MONEY LIVE/USD rule=0 mixed swaps around 0 offset 0e-12
+PASS MONEY LIVE/USD rule=0 mixed swaps around 0 offset 1e-12
+PASS MONEY LIVE/USD rule=0 mixed swaps around -900 offset -1e-12
+PASS MONEY LIVE/USD rule=0 mixed swaps around -900 offset 0e-12
+PASS MONEY LIVE/USD rule=0 mixed swaps around -900 offset 1e-12
+PASS MONEY LIVE/USD rule=1 cents=10,20,-30 order=012
+PASS MONEY LIVE/USD rule=1 cents=10,20,-30 order=021
+PASS MONEY LIVE/USD rule=1 cents=10,20,-30 order=102
+PASS MONEY LIVE/USD rule=1 cents=10,20,-30 order=120
+PASS MONEY LIVE/USD rule=1 cents=10,20,-30 order=201
+PASS MONEY LIVE/USD rule=1 cents=10,20,-30 order=210
+PASS MONEY LIVE/USD rule=1 cents=-50001,-49991,9992 order=012
+PASS MONEY LIVE/USD rule=1 cents=-50001,-49991,9992 order=021
+PASS MONEY LIVE/USD rule=1 cents=-50001,-49991,9992 order=102
+PASS MONEY LIVE/USD rule=1 cents=-50001,-49991,9992 order=120
+PASS MONEY LIVE/USD rule=1 cents=-50001,-49991,9992 order=201
+PASS MONEY LIVE/USD rule=1 cents=-50001,-49991,9992 order=210
+PASS MONEY LIVE/USD rule=1 mixed swaps around 0 offset -1e-12
+PASS MONEY LIVE/USD rule=1 mixed swaps around 0 offset 0e-12
+PASS MONEY LIVE/USD rule=1 mixed swaps around 0 offset 1e-12
+PASS MONEY LIVE/USD rule=1 mixed swaps around -900 offset -1e-12
+PASS MONEY LIVE/USD rule=1 mixed swaps around -900 offset 0e-12
+PASS MONEY LIVE/USD rule=1 mixed swaps around -900 offset 1e-12
+PASS MONEY exact target -900.000001 offset -1e-18
+PASS MONEY exact target -900.000001 offset 0e-18
+PASS MONEY exact target -900.000001 offset 1e-18
+PASS MONEY exact target 0 offset -1e-18
+PASS MONEY exact target 0 offset 0e-18
+PASS MONEY exact target 0 offset 1e-18
+PASS MONEY exact target 0.000001 offset -1e-18
+PASS MONEY exact target 0.000001 offset 0e-18
+PASS MONEY exact target 0.000001 offset 1e-18
+PASS MONEY exact target 500.125 offset -1e-18
+PASS MONEY exact target 500.125 offset 0e-18
+PASS MONEY exact target 500.125 offset 1e-18
+PASS MONEY generated signed micro-units vs independent BigInt sums (200 samples)
+PASS MONEY cancellation across exponents retains tiny strictly positive profit
+PASS MONEY reject invalid swap NaN
+PASS MONEY reject invalid swap Infinity
+PASS MONEY reject invalid swap -Infinity
+PASS UI read-only execution preflight restores last page and verifies Cancel before arming
+PASS UI different starting tabs during probe and commit, revalidate and prefer proven page
+PASS UI page moved after arming, rediscover visible control instead of a blind write
+PASS UI delayed modal and controls on both opens within bounded deadlines
+PASS UI denied preflight {"tabs":4,"expertPage":3,"badTab":true}
+PASS UI denied preflight {"tabs":4,"expertPage":2,"stuckTab":true}
+PASS UI denied preflight {"tabs":4,"expertPage":1,"wrongPage":true}
+PASS UI denied preflight {"tabs":40,"expertPage":5}
+PASS UI denied preflight {"noOK":true}
+PASS UI denied preflight {"noCancel":true}
+PASS UI denied preflight {"cancelFailed":true}
+PASS UI denied preflight {"slow":6500}
+PASS UI denied preflight {"controlDelay":6500}
+PASS UI denied preflight {"missing":true}
+PASS UI denied preflight {"modal":true}
+PASS UI fault after successful preflight {"missing":true}
+PASS UI fault after successful preflight {"noOK":true}
+PASS UI fault after successful preflight {"duplicateControl":true}
+PASS UI fault after successful preflight {"otherDialog":true}
+PASS UI fault after successful preflight {"hung":true}
+PASS UI fault after successful preflight {"initialCheck":0}
+PASS UI fault after successful preflight {"initialCheck":2}
+PASS UI fault after successful preflight {"readFailure":true}
+PASS UI fault after successful preflight {"postFailure":true}
+PASS UI fault after successful preflight {"controlDelay":6050}
+PASS UI transient unrelated modal at trigger waits, then resamples lower P/L
+PASS UI persistent unrelated modal at trigger never touched
+PASS UI preflight interrupted off
+PASS UI preflight interrupted login
+PASS UI preflight interrupted on
+PASS UI preflight interrupted day
+PASS UI preflight interrupted dll
+PASS UI dry-run ignores missing tabs, unavailable modal and DLLs
+PASS REJECT REJECT x4, remaining tickets and new cleanup, persistent review
+PASS REJECT REQUOTE x4, remaining tickets and new cleanup, persistent review
+PASS REJECT MARKET_CLOSED x4, remaining tickets and new cleanup, persistent review
+PASS REJECT INVALID_FILL x4, remaining tickets and new cleanup, persistent review
+PASS REJECT PRICE_OFF x4, remaining tickets and new cleanup, persistent review
+PASS REJECT TOO_MANY_REQUESTS x4, remaining tickets and new cleanup, persistent review
+PASS REJECT two quarantined IDs, later successful ticket, no repeated cleanup sends
+PASS REJECT quarantined identifier with new ticket is never retried
+PASS REJECT external disappearance still forces review and prohibits OFF
+PASS REJECT conflicting deal holds instead of advancing
+PASS REJECT conflicting volume holds instead of advancing
+PASS REJECT conflicting order holds instead of advancing
+PASS REJECT three refusals then timeout on fourth still holds all tickets
+PASS RACE one entry beforeProof cancels, cleans up, then verifies OFF
+PASS RACE one entry beforeCommit cancels, cleans up, then verifies OFF
+PASS RACE entry before OK plus ambiguous Cancel cannot resume
+PASS RACE same-tick post-commit entry is critical immediately
+PASS RACE entry during OFF settling period faults before completion
+PASS RACE post-completion exposure cannot be prevented or silently shown as flat
+PASS LOCK separate installations, same login and exact server, contention and release
+PASS LOCK different login or server and case use independent shared keys
+PASS LOCK failed execution carries shared review to new installation with no local marker
+PASS LOCK shared marker cleared only on verified success
+PASS LOCK failed shared journal prevents dispatch
+PASS LOCK undeletable shared marker blocks success despite OFF
+PASS LOCK fail closed {"denyLock":true}
+PASS LOCK fail closed {"login":0}
+PASS LOCK fail closed {"server":""}
+PASS LOCK different Common Files scopes are an explicit limitation
+PASS SOURCE one async exit site, no companion, no entry action or blind toggle
+PASS REJECT conflicting evidence stays held on later empty rejection
+PASS RACE new exposure in last flat gate cancels uncommitted OFF and rechecks ticket
+PASS UI switch state changed after initial unchecked readback prevents OK
+PASS REVIEW-01 defaults disarmed dry
+PASS REVIEW-02 first UTC sample 38699
+PASS REVIEW-03 first UTC sample 38700
+PASS REVIEW-04 first UTC sample 38701
+PASS REVIEW-05 first UTC sample 66599
+PASS REVIEW-06 first UTC sample 66600
+PASS REVIEW-07 rule 0 basket -1500
+PASS REVIEW-08 rule 1 basket -1500
+PASS REVIEW-09 rule 0 basket -901
+PASS REVIEW-10 rule 1 basket -901
+PASS REVIEW-11 rule 0 basket -900
+PASS REVIEW-12 rule 1 basket -900
+PASS REVIEW-13 rule 0 basket -899
+PASS REVIEW-14 rule 1 basket -899
+PASS REVIEW-15 rule 0 basket -500
+PASS REVIEW-16 rule 1 basket -500
+PASS REVIEW-17 rule 0 basket 0
+PASS REVIEW-18 rule 1 basket 0
+PASS REVIEW-19 rule 0 basket 0.01
+PASS REVIEW-20 rule 1 basket 0.01
+PASS REVIEW-21 rule 0 basket 1
+PASS REVIEW-22 rule 1 basket 1
+PASS REVIEW-23 rule 0 basket 10000
+PASS REVIEW-24 rule 1 basket 10000
+PASS REVIEW-25 empty 0
+PASS REVIEW-26 dry run 0
+PASS REVIEW-27 empty 1
+PASS REVIEW-28 dry run 1
+PASS REVIEW-29 invalid loss threshold 0
+PASS REVIEW-30 invalid loss threshold 20
+PASS REVIEW-31 invalid loss threshold NaN
+PASS REVIEW-32 invalid loss threshold Infinity
+PASS REVIEW-33 threshold -250 basket -251
+PASS REVIEW-34 threshold -250 basket -250
+PASS REVIEW-35 threshold 500 basket 499.99
+PASS REVIEW-36 threshold 500 basket 500
+PASS REVIEW-37 swap and latch after P/L falls
+PASS REVIEW-38 simulated full close 1
+PASS REVIEW-39 simulated full close 5
+PASS REVIEW-40 simulated full close 10
+PASS REVIEW-41 simulated full close 14
+PASS REVIEW-42 simulated full close 20
+PASS REVIEW-43 simulated full close 50
+PASS REVIEW-44 simulated full close 100
+PASS REVIEW-45 blocks {"on":false}
+PASS REVIEW-46 blocks {"connected":false}
+PASS REVIEW-47 blocks {"permitted":false}
+PASS REVIEW-48 blocks {"login":51}
+PASS REVIEW-49 blocks {"server":"Other"}
+PASS REVIEW-50 blocks {"ccy":"EUR"}
+PASS REVIEW-51 blocks {"mode":2}
+PASS REVIEW-52 blocks {"hedge":0}
+PASS REVIEW-53 blocks {"journal":true}
+PASS REVIEW-54 blocks {"menu":false}
+PASS REVIEW-55 blocks {"dll":false}
+PASS REVIEW-56 mock Live USC second confirmation
+PASS REVIEW-57 mock Live USD second confirmation
+PASS REVIEW-58 account changed during batch
+PASS REVIEW-59 pending, no blind duplicate
+PASS REVIEW-60 retry on rejection
+PASS REVIEW-61 partial and residual
+PASS REVIEW-62 lost connection waits and recovers
+PASS REVIEW-63 idle rollover
+PASS REVIEW-64 midnight stops active batch
+PASS REVIEW-65 separate cleanup pass
+PASS REVIEW-66 no auto rearm after success
+PASS REVIEW-67 already OFF avoids mutation
+258 additional cases passed including 67 re-created review scenarios
+558 carried-forward regressions passed
+PASS APPENDIX no_quote_A
+PROBE no_quote_A {"sent":[2],"open":[[1,1.6,10]],"algoOn":true,"blocked":true,"completed":false,"last":"SNAPSHOT_ONLY remaining exposure, no cleanup or OFF"}
+PASS APPENDIX DONE_PARTIAL
+PROBE DONE_PARTIAL {"sent":[1,1,1,1,2],"open":[[1,0.1,10]],"algoOn":true,"blocked":true,"completed":false,"last":"SNAPSHOT_ONLY remaining exposure, no cleanup or OFF"}
+PASS APPENDIX REJECT
+PROBE REJECT {"sent":[1,1,1,1,2],"open":[[1,1.6,10]],"algoOn":true,"blocked":true,"completed":false,"last":"SNAPSHOT_ONLY remaining exposure, no cleanup or OFF"}
+PROBE boundary BCG EXEC UTC=10:45:00 IST=16:15:00 window=OPEN mode=DEMO currency=USD positions=1 basket=-100.00 threshold=-900.00 rule=LOSS_BELOW_LIMIT_OR_PROFIT decision=INSIDE_WAIT_RANGE event=MONITORING_STARTED IST_date=1970.01.01
+PASS APPENDIX cross_window
+PROBE cross_window {"sent":[],"open":[[1,1,-100]],"algoOn":true,"blocked":false,"completed":false,"last":"manual arm required"}
+PASS APPENDIX new_position_inside_wait_band
+PROBE new_position_inside_wait_band {"sent":[1],"open":[[2,1,-100]],"algoOn":true,"blocked":true,"completed":false,"last":"SNAPSHOT_ONLY remaining exposure, no cleanup or OFF"}
+PASS APPENDIX missing_switch_after_arm
+PROBE missing_switch_after_arm {"sent":[1],"open":[],"algoOn":true,"blocked":true,"completed":false,"last":"OFF verification timed out"}
+PASS APPENDIX before_late
+PROBE before_late {"sent":[1],"open":[],"algoOn":false,"blocked":false,"completed":true,"last":"Flat / OFF / 1 resolved"}
+PASS APPENDIX after_late
+PROBE after_late {"sent":[1],"open":[[2,1,50]],"algoOn":false,"blocked":false,"completed":false,"last":"New exposure - check Trade"}
+PASS APPENDIX menu_blocked
+PROBE menu_blocked {"sent":[],"open":[[1,1,10]],"algoOn":true,"blocked":true,"completed":false,"last":"OFF menu unavailable before trigger"}
+PASS APPENDIX normal_in_band
+PROBE normal_in_band {"sent":[],"open":[[1,1,-100]],"algoOn":true,"blocked":false,"completed":false,"last":"manual arm required"}
+PASS WINDOW dry rule=0 discard formerly qualifying sample at opening
+PASS WINDOW dry rule=0 act on fresh qualifying sample only
+PASS WINDOW dry rule=0 midnight inside snapshot, never act on earlier P/L
+PASS WINDOW dry rule=1 discard formerly qualifying sample at opening
+PASS WINDOW dry rule=1 act on fresh qualifying sample only
+PASS WINDOW dry rule=1 midnight inside snapshot, never act on earlier P/L
+PASS WINDOW exec rule=0 discard formerly qualifying sample at opening
+PASS WINDOW exec rule=0 act on fresh qualifying sample only
+PASS WINDOW exec rule=0 midnight inside snapshot, never act on earlier P/L
+PASS WINDOW exec rule=1 discard formerly qualifying sample at opening
+PASS WINDOW exec rule=1 act on fresh qualifying sample only
+PASS WINDOW exec rule=1 midnight inside snapshot, never act on earlier P/L
+PASS WINDOW expired one-day arm cannot survive midnight inside snapshot
+PASS WINDOW both endpoints open on different dates cannot authorize stale P/L
+PASS WINDOW failed opening resample crossing midnight cannot send
+PASS WINDOW fresh resample must replace the old ticket list
+PASS WINDOW fresh sample cannot use prior authorization after identity change
+PASS WINDOW backwards clock step within open window discards sample
+PASS TICKET QUOTE_UNAVAILABLE on A cannot block B or be retried in opt-in cleanup
+PASS TICKET INVALID_PRICE on A cannot block B or be retried in opt-in cleanup
+PASS TICKET NO_IOC_OR_FOK on A cannot block B or be retried in opt-in cleanup
+PASS TICKET INVALID_VOLUME on A cannot block B or be retried in opt-in cleanup
+PASS TICKET four partial fills, changed ticket for same ID stays quarantined in opt-in cleanup
+PASS TICKET mixed attempts, three partials and missing quote, remaining lots recorded
+PASS TICKET transient quote failure recovers on fourth attempt
+PASS TICKET unresolved fourth result TIMEOUT never advances or requests OFF
+PASS TICKET unresolved fourth result PLACED never advances or requests OFF
+PASS TICKET unresolved fourth result DONE_PARTIAL_NO_HISTORY never advances or requests OFF
+PASS TICKET unresolved fourth result CONFLICTING_VOLUME never advances or requests OFF
+PASS TICKET unresolved fourth result ACTIVE_ORDER never advances or requests OFF
+PASS TICKET authorization failure TRADE_DISABLED stops the batch
+PASS TICKET authorization failure CLIENT_DISABLES_AT stops the batch
+PASS TICKET authorization failure SERVER_DISABLES_AT stops the batch
+PASS TICKET identity change while reading a quote halts before first submission
+PASS TICKET contradictory refusal cannot be released by a later success message
+PASS SCOPE defaults and arming logs, no new runtime dependency
+PASS SCOPE mock Live arming displays selected policy false
+PASS SCOPE mock Live arming displays selected policy true
+PASS SCOPE default new ticket at beforeProof left alone, never commit
+PASS SCOPE default new ticket at beforeCommit left alone, never commit
+PASS SCOPE unrelated new ticket during active first request, finish original tickets only
+PASS SCOPE explicit account-wide cleanup can close an unrelated waiting-band position
+PASS LATE warning retains completion and observation timestamps after midnight, no repeat or trade
+PASS LATE read-only warning after reconnect, fresh manual arm still required
+PASS LATE changed login cannot attribute other account positions to completed cycle
+55 v2.02 cases passed including report appendix
+613 passed
