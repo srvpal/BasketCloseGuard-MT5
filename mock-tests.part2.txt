@@ -1,0 +1,632 @@
+});
+test('position count error cannot masquerade as flat',()=>{
+ const x=run();x.badCount=true;spin(x,300);assert(x.blocked&&!x.completed&&!x.operations.length)
+});
+test('manual restoration after success never displays stale OFF',()=>{
+ const x=run();spin(x,300);assert(x.completed);x.on=true;x.advance();assert(!x.State().includes('ALGO OFF'));assert(!x.armed)
+});
+
+// v2.01. Expected decimal results come from independent integer arithmetic.
+// Each test drives the translated production callbacks, never a terminal.
+console.log('END carried-forward scenarios:',passed);
+const initialPassed=passed;
+const perms=[[0,1,2],[0,2,1],[1,0,2],[1,2,0],[2,0,1],[2,1,0]];
+for(const [mode,unit] of profiles)for(const rule of [0,1]){
+ const tag='MONEY '+mode+'/'+unit+' rule='+rule;
+ for(const [a,b,c] of [[10,20,-30],[-50001,-49991,9992]]){
+  for(const perm of perms)test(tag+' cents='+[a,b,c]+' order='+perm.join(''),()=>{
+   const cents=[a,b,c],target=BigInt(a+b+c);
+   const x=fixture({DryRun:true,ExitRule:rule,ccy:unit,mode:mode==='LIVE'?2:1});
+   x.positions=perm.map((v,k)=>pos(k+10,cents[v]/100));
+   if(mode==='LIVE'){x.LiveCurrency=x[unit];x.click('live');x.click('confirm')}else x.click('demo');
+   x.tick();isolated(x);assert(x.armed);
+   assert.equal(x.preview,rule===0?target>=-90000n:target< -90000n||target>0n);
+   assert(last(x).includes('basket='+(target===0n?'0.00':'-900.00')+' '));
+  });
+ }
+ for(const anchor of [0,-900])for(const delta of [-1,0,1]){
+  test(tag+' mixed swaps around '+anchor+' offset '+delta+'e-12',()=>{
+   const x=fixture({DryRun:true,ExitRule:rule,ccy:unit,mode:mode==='LIVE'?2:1});
+   x.positions=[pos(1,0.1,0.2),pos(2,anchor,-0.3),pos(3,0,delta/1e12)];
+   if(mode==='LIVE'){x.LiveCurrency=x[unit];x.click('live');x.click('confirm')}else x.click('demo');
+   x.tick();isolated(x);
+   let total=BigInt(anchor)*10n**12n+BigInt(delta),limit=-900n*10n**12n;
+   assert.equal(x.preview,rule===0?total>=limit:total<limit||total>0n);
+   if(delta===0)assert.equal(x.basketText,anchor+'.00');
+  })
+ }
+}
+for(const target of [-900.000001,0,0.000001,500.125]){
+ for(const delta of [-1,0,1])test('MONEY exact target '+target+' offset '+delta+'e-18',()=>{
+  const x=run({DryRun:true,DemoUSDThreshold:target,positions:[pos(1,target),pos(2,delta/1e18)]});
+  assert.equal(x.preview,delta>=0);isolated(x)
+ })
+}
+test('MONEY generated signed micro-units vs independent BigInt sums (200 samples)',()=>{
+ const x=fixture({DryRun:true});let seed=345677;
+ const unit=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed-2147483648};
+ for(let i=0;i<200;i++){
+  let sum=0n;
+  x.positions=Array.from({length:9},(_,idx)=>{
+   const p=unit(),s=unit();sum+=BigInt(p)+BigInt(s);return pos(idx+1,p/1e6,s/1e6)
+  });
+  const limit=sum+BigInt(i%3-1);x.DemoUSDThreshold=Number(limit)/1e6;
+  assert(x.Snapshot());assert.equal(x.Eligible(9),sum>=limit);
+  const [whole,fraction]=x.basketText.replace('-','').split('.');
+  assert.equal(BigInt(whole+fraction.padEnd(6,'0'))*(x.basketText.startsWith('-')?-1n:1n),sum);
+ }
+ isolated(x)
+});
+test('MONEY cancellation across exponents retains tiny strictly positive profit',()=>{
+ const x=run({DryRun:true,ExitRule:1,positions:[pos(1,1e100,1e-30),pos(2,-1e100)]});
+ assert(x.preview&&x.vsZero>0);isolated(x)
+});
+for(const bad of [NaN,Infinity,-Infinity])test('MONEY reject invalid swap '+bad,()=>{
+ const x=run({positions:[pos(1,1,bad)]});assert(!x.orders.length&&last(x).includes('UNSTABLE_SNAPSHOT'))
+});
+test('UI read-only execution preflight restores last page and verifies Cancel before arming',()=>{
+ const x=fixture({tabs:8,expertPage:4,activePage:6,positions:[],deferPreflight:true});
+ x.click('demo');assert(x.preflight&&!x.armed);x.advance();assert(!x.armed);
+ spin(x,1400);assert(x.armed&&!x.preflight&&x.on&&x.preferredTab===4);
+ assert.equal(x.activePage,6);assert.deepEqual(x.preOps,['OPTIONS','CANCEL']);
+ assert(!x.orders.length&&!x.operations.length&&!x.modal&&!x.off);
+});
+test('UI different starting tabs during probe and commit, revalidate and prefer proven page',()=>{
+ const x=run({tabs:9,expertPage:6,activePage:3});
+ x.activePage=0;x.pages.length=0;spin(x,600);
+ assert.deepEqual(x.pages,[6]);assert.deepEqual(x.operations,['OPTIONS','UNCHECK','COMMIT']);
+ assert(x.completed&&!x.on&&x.off===1&&x.orders.length===1)
+});
+test('UI page moved after arming, rediscover visible control instead of a blind write',()=>{
+ const x=run({tabs:5,expertPage:2});x.expertPage=4;spin(x,1000);
+ assert(x.completed&&x.activePage===4&&x.off===1)
+});
+test('UI delayed modal and controls on both opens within bounded deadlines',()=>{
+ const x=run({slow:900,controlDelay:1600});spin(x,3500);
+ assert(x.completed&&x.off===1&&x.orders.length===1)
+});
+for(const opt of [{tabs:4,expertPage:3,badTab:true},{tabs:4,expertPage:2,stuckTab:true},
+ {tabs:4,expertPage:1,wrongPage:true},{tabs:40,expertPage:5},{noOK:true},{noCancel:true},
+ {cancelFailed:true},{slow:6500},{controlDelay:6500},{missing:true},{modal:true}]){
+ test('UI denied preflight '+JSON.stringify(opt),()=>{
+  const x=run(opt);assert(x.blocked&&!x.armed&&!x.operations.length&&!x.orders.length&&x.on&&!x.off);
+  assert(!x.preOps.includes('COMMIT')&&!x.preOps.includes('UNCHECK'))
+ })
+}
+for(const opt of [{missing:true},{noOK:true},{duplicateControl:true},{otherDialog:true},{hung:true},
+ {initialCheck:0},{initialCheck:2},{readFailure:true},{postFailure:true},{controlDelay:6050}]){
+ test('UI fault after successful preflight '+JSON.stringify(opt),()=>{
+  const x=run();Object.assign(x,opt);spin(x,7000);
+  assert(x.orders.length===1&&x.journal&&x.blocked&&!x.off&&x.on&&!x.completed);
+  assert(!x.operations.includes('COMMIT')&&!x.operations.includes('UNCHECK'))
+ })
+}
+test('UI transient unrelated modal at trigger waits, then resamples lower P/L',()=>{
+ const x=fixture();x.click('demo');x.modal=true;x.advance();
+ assert(last(x).includes('WAITING_FOR_OPTIONS_MENU')&&!x.orders.length&&!x.operations.length);
+ x.modal=false;x.positions[0].p=-901;spin(x,2000);assert(x.armed&&!x.orders.length);
+ x.positions[0].p=-900;spin(x,2400);assert(x.completed&&x.off===1)
+});
+test('UI persistent unrelated modal at trigger never touched',()=>{
+ const x=fixture();x.click('demo');x.modal=true;spin(x,6500);
+ assert(x.blocked&&!x.orders.length&&x.modal&&!x.operations.length)
+});
+for(const key of ['off','login','on','day','dll'])test('UI preflight interrupted '+key,()=>{
+ const x=fixture({deferPreflight:true});x.click('demo');
+ if(key==='off')x.click('off');else if(key==='day')x.utc+=86400;else x[key]=false;
+ spin(x,500);assert(!x.armed&&!x.preflight&&!x.orders.length&&!x.off)
+});
+test('UI dry-run ignores missing tabs, unavailable modal and DLLs',()=>{
+ const x=run({DryRun:true,tabs:3,expertPage:2,modal:true,dll:false,globalDLL:false});
+ assert(x.preview&&!x.preOps.length&&!x.pages.length);isolated(x)
+});
+for(const reply of ['REJECT','REQUOTE','MARKET_CLOSED','INVALID_FILL','PRICE_OFF','TOO_MANY_REQUESTS']){
+ test('REJECT '+reply+' x4, remaining tickets and new cleanup, persistent review',()=>{
+  const x=run({IncludeNewPositions:true,reply,positions:[pos(1,1),pos(2,2),pos(3,-5)]});
+  while(x.orders.length<4&&x.ms<30000)x.advance();
+  assert.equal(x.rejected.length,1);x.reply='DONE';x.positions.push(pos(4,-5000));spin(x,12000);
+  assert.deepEqual(x.orders,[1,1,1,1,2,3,4]);assert.deepEqual(x.positions.map(p=>p.ticket),[1]);
+  assert(x.blocked&&x.on&&!x.off&&!x.operations.length&&x.journal&&x.common.markers.size===1);
+  x.click('demo');assert(!x.armed)
+ })
+}
+test('REJECT two quarantined IDs, later successful ticket, no repeated cleanup sends',()=>{
+ const x=run({IncludeNewPositions:true,reply:'REJECT',positions:[pos(1,1),pos(2,2),pos(3,3)]});
+ while(x.orders.length<8&&x.ms<20000)x.advance();
+ x.reply='DONE';spin(x,2000);assert.deepEqual(x.orders,[1,1,1,1,2,2,2,2,3]);
+ assert(x.blocked&&x.rejected.length===2&&!x.off)
+});
+test('REJECT quarantined identifier with new ticket is never retried',()=>{
+ const x=run({IncludeNewPositions:true,reply:'REJECT',positions:[pos(1,1),pos(2,1)]});spin(x,3000);
+ x.positions[0].ticket=42;x.reply='DONE';spin(x,2000);
+ assert.deepEqual(x.orders,[1,1,1,1,2]);assert(x.blocked&&!x.off)
+});
+test('REJECT external disappearance still forces review and prohibits OFF',()=>{
+ const x=run({IncludeNewPositions:true,reply:'REJECT',positions:[pos(1,1),pos(2,1)]});spin(x,3000);
+ x.positions.shift();x.reply='DONE';spin(x,1000);assert(x.blocked&&x.on&&!x.off&&!x.positions.length)
+});
+for(const key of ['deal','volume','order'])test('REJECT conflicting '+key+' holds instead of advancing',()=>{
+ const x=run({reply:'REJECT',delay:500,positions:[pos(1,1),pos(2,2)]});
+ x.pending.r[key]=99;spin(x,32000);assert(x.blocked&&x.waiting&&!x.rejected.length);
+ assert.deepEqual(x.orders,[1]);assert(x.journal&&!x.off)
+});
+test('REJECT three refusals then timeout on fourth still holds all tickets',()=>{
+ const x=run({reply:'REJECT',positions:[pos(1,1),pos(2,2)]});spin(x,1500);x.reply='TIMEOUT';
+ spin(x,35000);assert(x.blocked&&x.waiting&&!x.rejected.length&&!x.off);
+ assert.deepEqual(x.orders,[1,1,1,1])
+});
+for(const hook of ['beforeProof','beforeCommit'])test('RACE one entry '+hook+' cancels, cleans up, then verifies OFF',()=>{
+ const x=run({IncludeNewPositions:true});x[hook]=()=>{x.positions.push(pos(2,-9001));x[hook]=null};
+ spin(x,1200);assert.deepEqual(x.orders,[1,2]);assert(x.completed&&x.off===1&&!x.on);
+ assert.equal(x.operations.filter(o=>o==='COMMIT').length,1);
+ assert(x.operations.indexOf('CANCEL')<x.operations.indexOf('COMMIT'))
+});
+test('RACE entry before OK plus ambiguous Cancel cannot resume',()=>{
+ const x=run({IncludeNewPositions:true});x.cancelFailed=true;x.beforeCommit=()=>x.positions.push(pos(2,1));
+ spin(x,500);assert(x.blocked&&x.orders.length===1&&!x.off&&x.on&&x.journal)
+});
+test('RACE same-tick post-commit entry is critical immediately',()=>{
+ const x=run({race:true});x.advance();x.advance();
+ assert(x.blocked&&!x.on&&x.positions.length===1&&x.journal&&x.lastResult.includes('CRITICAL'));
+ spin(x,500);assert.deepEqual(x.orders,[1]);assert.equal(x.off,1)
+});
+test('RACE entry during OFF settling period faults before completion',()=>{
+ const x=run();x.advance();x.advance();assert(x.committed&&!x.completed&&!x.on);
+ x.positions.push(pos(3,1));x.advance();assert(x.blocked&&x.journal&&x.lastResult.includes('CRITICAL'))
+});
+test('RACE post-completion exposure cannot be prevented or silently shown as flat',()=>{
+ const x=run();spin(x,300);x.positions.push(pos(3,1));x.advance();
+ assert(!x.armed&&!x.on&&!x.State().includes('COMPLETED'));assert.deepEqual(x.orders,[1])
+});
+test('LOCK separate installations, same login and exact server, contention and release',()=>{
+ const a=fixture(),b=fixture({},a.common,'INIT_FAILED');b.OnDeinit(8);
+ assert.equal(a.common.locks.size,1);a.OnDeinit(1);
+ assert.equal(b.OnInit(),b.INIT_SUCCEEDED);assert(!b.armed&&!b.blocked)
+});
+test('LOCK different login or server and case use independent shared keys',()=>{
+ const a=fixture();for(const opts of [{login:43},{server:'broker'},{server:'Broker.'},{server:'Brøker/1'}])
+  fixture(opts,a.common);
+ assert.equal(a.common.locks.size,5)
+});
+test('LOCK failed execution carries shared review to new installation with no local marker',()=>{
+ const a=run({reply:'TIMEOUT'});a.OnDeinit(1);const b=fixture({},a.common);
+ b.click('demo');assert(b.blocked&&!b.armed&&!b.journal&&!b.orders.length&&b.common.markers.size===1)
+});
+test('LOCK shared marker cleared only on verified success',()=>{
+ const a=run();assert(a.common.markers.size===1);spin(a,500);
+ assert(a.completed&&!a.common.markers.size&&!a.journal);
+ a.OnDeinit(1);const b=fixture({},a.common);assert(!b.blocked&&!b.armed)
+});
+test('LOCK failed shared journal prevents dispatch',()=>{
+ const x=run({noSharedJournal:true});assert(x.blocked&&!x.orders.length&&!x.off)
+});
+test('LOCK undeletable shared marker blocks success despite OFF',()=>{
+ const x=run({keepReview:true});spin(x,500);
+ assert(x.blocked&&!x.on&&!x.completed&&x.common.markers.size===1)
+});
+for(const bad of [{denyLock:true},{login:0},{server:''}])test('LOCK fail closed '+JSON.stringify(bad),()=>{
+ const x=fixture(bad,undefined,'INIT_FAILED');assert(!x.armed&&!x.orders.length)
+});
+test('LOCK different Common Files scopes are an explicit limitation',()=>{
+ const a=fixture(),b=fixture();assert(a.lease===b.lease&&a.LockedAccount()&&b.LockedAccount())
+});
+test('SOURCE one async exit site, no companion, no entry action or blind toggle',()=>{
+ assert.equal((source.match(/\bOrderSendAsync\(/g)||[]).length,1);
+ assert.equal((source.match(/\bTRADE_ACTION_\w+/g)||[]).length,1);
+ assert(source.includes('q.position=t;')&&source.includes('Deliver(checkBox,241,0,0)'));
+ assert(!/\b(OrderSend|WebRequest|ExpertRemove|ShellExecuteW|SendInput|keybd_event|mouse_event)\b|#include/.test(source));
+ assert.deepEqual([...source.matchAll(/#import "([^"]+)"/g)].map(m=>m[1]),['kernel32.dll','user32.dll']);
+});
+test('REJECT conflicting evidence stays held on later empty rejection',()=>{
+ const x=run({reply:'REJECT',delay:200,positions:[pos(1,1),pos(2,1)]});
+ x.pending.r.order=666;spin(x,300);assert(x.waiting&&x.conflictingReply);
+ x.OnTradeTransaction({type:x.TRADE_TRANSACTION_REQUEST},{position:1,comment:'BCG exit'},
+    {request_id:x.requestId,retcode:x.TRADE_RETCODE_REJECT,order:0,volume:0,deal:0});
+ spin(x,32000);assert.deepEqual(x.orders,[1]);assert(x.blocked&&!x.off)
+});
+test('RACE new exposure in last flat gate cancels uncommitted OFF and rechecks ticket',()=>{
+ const x=run({IncludeNewPositions:true});let injected=false;
+ const count=x.PositionsTotal;
+ x.PositionsTotal=()=>{
+  if(x.stopping&&x.modal&&x.checked===0&&!injected&&x.finalRead){
+   x.positions.push(pos(8,-2000));injected=true;
+  }
+  return count()
+ };
+ let reads=0;const msg=x.SendMessageTimeoutW;
+ x.SendMessageTimeoutW=(...params)=>{
+  if(params[1]===240&&x.checked===0&&++reads===2)x.finalRead=true;
+  return msg(...params)
+ };
+ spin(x,1500);assert(injected&&x.completed&&!x.on&&x.off===1);assert.deepEqual(x.orders,[1,8]);
+ assert.deepEqual(x.operations,['OPTIONS','UNCHECK','CANCEL','OPTIONS','UNCHECK','COMMIT'])
+});
+test('UI switch state changed after initial unchecked readback prevents OK',()=>{
+ const x=run();let reads=0;const msg=x.SendMessageTimeoutW;
+ x.SendMessageTimeoutW=(...params)=>{
+  if(params[1]===240&&x.checked===0&&++reads===2)x.checked=1;
+  return msg(...params)
+ };
+ spin(x,600);assert(x.blocked&&x.on&&!x.off&&!x.operations.includes('COMMIT'))
+});
+// Re-create the 67 named baseline checks in the supplied report in order.
+// These intentionally overlap regression coverage. The reviewer did not supply code.
+let reviewIndex=0;
+function review(name,fn){test('REVIEW-'+String(++reviewIndex).padStart(2,'0')+' '+name,fn)}
+review('defaults disarmed dry',()=>{
+ const x=fixture();assert(!x.armed&&x.defaults[0]&&!x.defaults[1]&&!x.defaults[3])
+});
+for(const [sec,expected] of [[38699,false],[38700,true],[38701,true],[66599,true],[66600,false]]){
+ review('first UTC sample '+sec,()=>{
+  const x=dryUSD(sec);assert.equal(x.preview,expected);isolated(x)
+ })
+}
+for(const amount of [-1500,-901,-900,-899,-500,0,0.01,1,10000])for(const rule of [0,1]){
+ review('rule '+rule+' basket '+amount,()=>{
+  const x=run({DryRun:true,ExitRule:rule,positions:[pos(1,amount)]});
+  assert.equal(x.preview,rule===0?amount>=-900:amount< -900||amount>0);isolated(x)
+ })
+}
+for(const rule of [0,1]){
+ review('empty '+rule,()=>{const x=run({ExitRule:rule,positions:[]});assert(!x.orders.length&&x.armed&&!x.off)});
+ review('dry run '+rule,()=>{const x=run({DryRun:true,ExitRule:rule,positions:[pos(1,1)]});assert(x.preview);isolated(x)})
+}
+for(const limit of [0,20,NaN,Infinity])review('invalid loss threshold '+limit,()=>{
+ const x=run({ExitRule:1,DemoUSDThreshold:limit});assert(!x.armed&&!x.orders.length&&!x.preOps.length)
+});
+for(const [limit,value] of [[-250,-251],[-250,-250],[500,499.99],[500,500]])review('threshold '+limit+' basket '+value,()=>{
+ const x=run({DryRun:true,DemoUSDThreshold:limit,positions:[pos(1,value)]});
+ assert.equal(x.preview,value>=limit);isolated(x)
+});
+review('swap and latch after P/L falls',()=>{
+ const x=run({positions:[pos(1,200,1),pos(2,-1101)]});
+ x.positions[0].p=-5000;spin(x,500);assert.deepEqual(x.orders,[1,2]);assert(x.completed)
+});
+for(const n of [1,5,10,14,20,50,100])review('simulated full close '+n,()=>{
+ const x=run({positions:Array.from({length:n},(_,i)=>pos(i+1,1)),delay:100});
+ spin(x,200*n+300);assert(x.completed&&!x.positions.length&&x.off===1&&new Set(x.orders).size===n)
+});
+for(const opt of [{on:false},{connected:false},{permitted:false},{login:51},{server:'Other'},{ccy:'EUR'},
+ {mode:2},{hedge:0},{journal:true},{menu:false},{dll:false}])review('blocks '+JSON.stringify(opt),()=>{
+ const x=run(opt);assert(!x.armed&&!x.orders.length&&!x.off)
+});
+for(const ccy of ['USC','USD'])review('mock Live '+ccy+' second confirmation',()=>{
+ const x=fixture({DryRun:true,mode:2,ccy});x.LiveCurrency=x[ccy];x.click('live');x.tick();
+ assert(!x.armed);x.click('confirm');x.tick();assert(x.armed&&x.preview);isolated(x)
+});
+review('account changed during batch',()=>{
+ const x=run({positions:[pos(1,1),pos(2,1)]});x.server='Other';spin(x,400);assert(x.blocked&&!x.off&&x.orders.length===1)
+});
+review('pending, no blind duplicate',()=>{
+ const x=run({reply:'PLACED',positions:[pos(1,1),pos(2,2)]});spin(x,30500);assert(x.blocked&&x.waiting&&x.orders.length===1&&!x.off)
+});
+review('retry on rejection',()=>{
+ const x=run({reply:'REJECT'});x.reply='DONE';spin(x,1000);assert(x.completed&&x.orders.length===2)
+});
+review('partial and residual',()=>{
+ const x=run({reply:'DONE_PARTIAL'});assert.equal(x.positions[0].v,0.5);x.reply='DONE';spin(x,600);
+ assert.deepEqual(x.orders,[1,1]);assert(x.completed)
+});
+review('lost connection waits and recovers',()=>{
+ const x=run({positions:[pos(1,1),pos(2,2)]});x.connected=false;spin(x,600);
+ assert(x.paused&&x.orders.length===1);x.connected=true;spin(x,500);assert(x.completed)
+});
+review('idle rollover',()=>{
+ const x=dryUSD(66599);x.utc++;x.tick();assert(!x.preview&&x.armed);
+ x.utc=base+86400+38700;x.tick();assert(x.preview);isolated(x)
+});
+review('midnight stops active batch',()=>{
+ const x=run({utc:66599,positions:[pos(1,1),pos(2,2)]});x.utc++;x.tick();
+ assert(x.blocked&&x.journal&&x.orders.length===1&&!x.off)
+});
+review('separate cleanup pass',()=>{
+ const x=run({IncludeNewPositions:true});x.positions.push(pos(2,-9999));spin(x,600);
+ assert(x.completed&&x.log.some(l=>l.includes('cleanup 1 count=1')));assert.deepEqual(x.orders,[1,2])
+});
+review('no auto rearm after success',()=>{
+ const x=run();spin(x,300);x.on=true;x.positions=[pos(2,1)];x.tick(3);
+ assert(!x.armed&&x.on&&x.orders.length===1)
+});
+review('already OFF avoids mutation',()=>{
+ const x=run();x.on=false;spin(x,300);assert(!x.operations.length&&x.completed&&!x.off)
+});
+assert.equal(reviewIndex,67);
+console.log((passed-initialPassed)+' additional cases passed including '+reviewIndex+' re-created review scenarios');
+console.log(passed+' carried-forward regressions passed');
+const prior202=passed;
+// Observational fixture from the v2.01 review, with assertions added to report().
+function review201() {
+  const pair=()=>[{...pos(1,10),sym:'A',v:1.6},{...pos(2,-1),sym:'B'}];
+  function report(name,x,ms=3000){
+    spin(x,ms);
+    test('APPENDIX '+name,()=>{
+      assert.equal(x.IncludeNewPositions,false);
+      if(['no_quote_A','DONE_PARTIAL','REJECT'].includes(name)){
+        const remaining=name==='DONE_PARTIAL'?0.1:1.6;
+        const reason=name==='DONE_PARTIAL'?'PARTIAL_RESIDUAL':name==='REJECT'?'REJECTED_':'QUOTE_UNAVAILABLE';
+        assert.deepEqual(x.orders,name==='no_quote_A'?[2]:[1,1,1,1,2]);
+        assert.deepEqual(x.positions.map(t=>[t.ticket,t.v]),[[1,remaining]]);
+        assert.equal(x.rejected.length,1);const item=x.rejected[0];
+        assert.equal(item.ticket,1);assert.equal(item.id,101);assert.equal(item.remaining,remaining);
+        assert(item.reason.startsWith(reason));
+        assert(x.log.some(l=>l.includes('INCOMPLETE ticket=1 id=101 remaining_at_failure='+x.Amount(remaining)+' reason='+reason)));
+        assert(x.blocked&&x.on&&!x.completed&&!x.waiting&&!x.off&&x.journal&&x.common.markers.size===1);
+        assert(!x.operations.length&&!x.armed);return
+      }
+      switch(name){
+        case 'cross_window':
+          assert(x.log.some(l=>l.includes('DISCARD_SNAPSHOT')&&l.includes('16:14:59')&&l.includes('16:15:00')));
+          assert.equal(lines(x).length,1);
+          assert(last(x).includes('IST=16:15:00 window=OPEN')&&last(x).includes('basket=-100.00 '));
+          assert(!x.log.some(l=>l.includes('START_CLOSE_BATCH')));
+          assert(x.armed&&last(x).includes('INSIDE_WAIT_RANGE')&&!x.orders.length&&!x.journal&&x.on);
+          break;
+        case 'normal_in_band':
+          assert(x.armed&&last(x).includes('INSIDE_WAIT_RANGE')&&!x.orders.length&&!x.journal&&x.on);
+          break;
+        case 'new_position_inside_wait_band':
+          assert.deepEqual(x.orders,[1]);assert.deepEqual(x.positions.map(p=>p.ticket),[2]);
+          assert(x.log.some(l=>l.includes('STILL_OPEN ticket=2 id=102 symbol=OTHER remaining=1.00')));
+          assert(x.blocked&&x.on&&!x.off&&x.journal&&x.common.markers.size===1&&!x.operations.length);
+          break;
+        case 'missing_switch_after_arm':
+          assert.deepEqual(x.orders,[1]);assert(!x.positions.length&&x.blocked&&x.on&&!x.off&&x.journal);
+          assert(x.lastResult.includes('OFF verification timed out'));break;
+        case 'menu_blocked':
+          assert(x.blocked&&!x.orders.length&&!x.operations.length&&x.on&&!x.off&&!x.journal);break;
+        case 'before_late':
+          assert(x.completed&&x.verifiedAt===38700&&!x.on&&!x.positions.length);
+          assert(x.log.some(l=>l.includes('verified Algo OFF')&&l.includes('UTC=1970.01.01 10:45:00 IST=1970.01.01 16:15:00')));
+          break;
+        case 'after_late':
+          assert.deepEqual(x.orders,[1]);assert(!x.completed&&x.lateExposure&&!x.armed&&!x.on&&x.off===1);
+          assert(x.State().includes('EXPOSURE AFTER OFF')&&x.ui['BCG.r1'].OBJPROP_TEXT.includes('EXPOSURE'));
+          assert(x.log.some(l=>l.includes('AFTER_OFF ticket=2 id=102')));
+          assert.equal(x.log.filter(l=>l.includes('WARNING EXPOSURE_AFTER_OFF')).length,1);
+          break;
+        default:assert.fail('unexpected probe')
+      }
+    });
+    console.log('PROBE',name,JSON.stringify({
+      sent:x.orders,open:x.positions.map(p=>[p.ticket,p.v,p.p]),
+      algoOn:x.on,blocked:x.blocked,completed:x.completed,last:x.lastResult
+    }));
+  }
+  {
+    const x=fixture({positions:pair()}), quote=x.SymbolInfoTick;
+    x.SymbolInfoTick=(s,t)=>s!=='A'&&quote(s,t);
+    x.click('demo');
+    report('no_quote_A',x);
+  }
+  for (const kind of ['DONE_PARTIAL','REJECT']){
+    const x=fixture({positions:pair()}), order=x.OrderSendAsync;
+    x.OrderSendAsync=(q,r)=>{
+      x.reply=q.position===1?kind:'DONE';
+      return order(q,r)
+    };
+    x.click('demo');
+    report(kind,x,7000);
+  }
+  {
+    const x=fixture({positions:[pos(1,1)],ExitRule:1,utc:38699});
+    x.click('demo');
+    const read=x.PositionGetDouble;
+    x.PositionGetDouble=k=>{
+      const v=read(k);
+      if(k==='POSITION_SWAP' && x.utc===38699){
+        x.utc=38700;
+        x.positions[0].p=-100;
+      }
+      return v;
+    };
+    x.advance();
+    console.log('PROBE boundary',x.log.find(s=>s.includes('decision=')));
+    report('cross_window',x);
+  }
+  {
+    const x=run({positions:[pos(1,10)],ExitRule:1});
+    x.positions.push({...pos(2,-100),sym:'OTHER'});
+    report('new_position_inside_wait_band',x);
+  }
+  {
+    const x=run({positions:[pos(1,10)]});
+    x.missing=true;
+    report('missing_switch_after_arm',x,7500);
+  }
+  {
+    const x=run({positions:[pos(1,10)]});
+    report('before_late',x);
+    x.positions.push(pos(2,50));
+    report('after_late',x);
+  }
+  {
+    const x=fixture({positions:[pos(1,10)]});
+    x.click('demo');
+    x.menu=false;
+    report('menu_blocked',x,8500);
+  }
+  {
+    const x=fixture({positions:[pos(1,1)],ExitRule:1});
+    x.click('demo');
+    x.positions[0].p=-100;
+    report('normal_in_band',x);
+  }
+}
+review201();
+
+// Extended v2.02 regressions. Fixtures and times are synthetic.
+function crossing({from=38699,to=38700,starting=1,after=-100,rule=1,dry=false,continuous=true,change}={}){
+ const x=fixture({DryRun:dry,utc:from,positions:[pos(1,starting)],ExitRule:rule,ContinuousDailyMonitoring:continuous});
+ x.click('demo');let count=0;
+ const read=x.PositionGetDouble;
+ x.PositionGetDouble=k=>{
+  const value=read(k);
+  if(k==='POSITION_SWAP'){
+   if(++count===1){x.utc=to;x.positions[0].p=after}
+   if(change)change(x,count)
+  }
+  return value
+ };
+ x.advance();return x
+}
+for(const dry of [true,false])for(const rule of [0,1]){
+ const tag='WINDOW '+(dry?'dry':'exec')+' rule='+rule;
+ test(tag+' discard formerly qualifying sample at opening',()=>{
+  const x=crossing({rule,dry,starting:5,after:rule?-100:-901});
+  assert(!x.preview&&x.armed&&x.on&&!x.journal&&!x.orders.length&&!x.operations.length);
+  assert(last(x).includes(rule?'INSIDE_WAIT_RANGE':'BELOW_THRESHOLD'));if(dry)isolated(x)
+ });
+ test(tag+' act on fresh qualifying sample only',()=>{
+  const x=crossing({rule,dry,starting:rule?-10:-901,after:rule?1:-900});
+  assert(last(x).includes('IST=16:15:00')&&last(x).includes('basket='+(rule?'1.00':'-900.00')));
+  if(dry){assert(x.preview);isolated(x)}
+  else{assert.deepEqual(x.orders,[1]);spin(x,500);assert(x.completed)}
+ });
+ test(tag+' midnight inside snapshot, never act on earlier P/L',()=>{
+  const x=crossing({rule,dry,from:66599,to:66600,starting:1,after:1});
+  assert(!x.preview&&!x.orders.length&&!x.journal&&x.log.some(l=>l.includes('DISCARD_SNAPSHOT')));
+  x.advance();assert(last(x).includes('IST=00:00:00 window=CLOSED')&&last(x).includes('WAITING_FOR_IST_WINDOW'));
+  assert(x.armed&&x.on&&!x.operations.length&&!x.off);if(dry)isolated(x)
+ });
+}
+test('WINDOW expired one-day arm cannot survive midnight inside snapshot',()=>{
+ const x=crossing({from:66599,to:66600,continuous:false});x.advance();
+ assert(!x.armed&&!x.orders.length&&!x.journal&&!x.off&&last(x).includes('SESSION_EXPIRED_DISARMED'))
+});
+test('WINDOW both endpoints open on different dates cannot authorize stale P/L',()=>{
+ const x=crossing({from:38700,to:38700+86400,starting:1,after:-100});
+ assert(!x.orders.length&&!x.journal);x.advance();
+ assert(x.armed&&!x.orders.length&&last(x).includes('INSIDE_WAIT_RANGE'))
+});
+test('WINDOW failed opening resample crossing midnight cannot send',()=>{
+ const x=crossing({after:1,change:(s,n)=>{if(n===2)s.utc=66600}});
+ assert(!x.orders.length&&!x.off&&x.log.some(l=>l.includes('DISCARD_RESAMPLE')));x.advance();
+ assert(x.armed&&last(x).includes('IST=00:00:00 window=CLOSED'))
+});
+test('WINDOW fresh resample must replace the old ticket list',()=>{
+ const x=crossing({after:5,change:(s,n)=>{if(n===1)s.positions=[pos(12,5)]}});
+ assert.deepEqual(x.orders,[12]);spin(x,500);assert(x.completed)
+});
+test('WINDOW fresh sample cannot use prior authorization after identity change',()=>{
+ const x=crossing({after:10,change:(s,n)=>{if(n===1)s.login++}});
+ assert(!x.armed&&!x.orders.length&&!x.journal&&x.on)
+});
+test('WINDOW backwards clock step within open window discards sample',()=>{
+ const x=crossing({from:39000,to:38999,starting:10,after:-100});
+ assert(!x.orders.length&&!x.journal&&x.log.some(l=>l.includes('DISCARD_SNAPSHOT')));
+ x.advance();assert(x.armed&&last(x).includes('INSIDE_WAIT_RANGE'))
+});
+const pair202=()=>[{...pos(1,10),v:1.6,sym:'A'},{...pos(2,-1),sym:'B'}];
+function scripted202(kinds,options={}){
+ const x=fixture({positions:pair202(),...options}),send=x.OrderSendAsync;
+ x.OrderSendAsync=(q,r)=>{x.reply=q.position===1?(kinds.shift()||'DONE'):'DONE';return send(q,r)};
+ x.click('demo');return x
+}
+for(const kind of ['QUOTE_UNAVAILABLE','INVALID_PRICE','NO_IOC_OR_FOK','INVALID_VOLUME']){
+ test('TICKET '+kind+' on A cannot block B or be retried in opt-in cleanup',()=>{
+  const x=fixture({positions:pair202(),IncludeNewPositions:true}),quote=x.SymbolInfoTick,info=x.SymbolInfoInteger;
+  let reads=0;
+  x.SymbolInfoTick=(s,t)=>{
+   if(s==='A'){reads++;if(kind==='QUOTE_UNAVAILABLE')return false;
+    if(kind==='INVALID_PRICE'){t.bid=NaN;t.ask=0;return true}}
+   return quote(s,t)
+  };
+  if(kind==='NO_IOC_OR_FOK')x.SymbolInfoInteger=(s,k)=>s==='A'?0:info(s,k);
+  if(kind==='INVALID_VOLUME')x.positions[0].v=0;
+  x.click('demo');x.advance();x.positions.push(pos(3,-5000));spin(x,2000);
+  assert.equal(reads,4);assert.deepEqual(x.orders,[2,3]);assert.equal(x.rejected[0].reason,kind);
+  assert(x.blocked&&!x.off&&x.journal&&x.on&&x.common.markers.size===1)
+ })
+}
+test('TICKET four partial fills, changed ticket for same ID stays quarantined in opt-in cleanup',()=>{
+ const x=scripted202(Array(4).fill('DONE_PARTIAL'),{IncludeNewPositions:true});
+ spin(x,700);assert.equal(x.rejected[0].remaining,0.1);x.positions[0].ticket=45;x.positions.push(pos(3,-5000));
+ spin(x,2000);assert.deepEqual(x.orders,[1,1,1,1,2,3]);assert.deepEqual(x.positions.map(p=>p.ticket),[45]);
+ assert(x.blocked&&x.journal&&!x.off&&x.on)
+});
+test('TICKET mixed attempts, three partials and missing quote, remaining lots recorded',()=>{
+ const x=scripted202(Array(3).fill('DONE_PARTIAL')),quote=x.SymbolInfoTick;
+ x.SymbolInfoTick=(s,t)=>!(s==='A'&&x.orders.length>=3)&&quote(s,t);
+ spin(x,2000);assert.deepEqual(x.orders,[1,1,1,2]);assert(x.blocked&&!x.off);
+ assert.equal(x.rejected[0].remaining,0.2);assert.equal(x.rejected[0].reason,'QUOTE_UNAVAILABLE')
+});
+test('TICKET transient quote failure recovers on fourth attempt',()=>{
+ const x=fixture({positions:pair202()}),quote=x.SymbolInfoTick;let calls=0;
+ x.SymbolInfoTick=(s,t)=>(s!=='A'||++calls>=4)&&quote(s,t);
+ x.click('demo');spin(x,2000);assert(x.completed&&x.off===1);assert.deepEqual(x.orders,[1,2])
+});
+for(const outcome of ['TIMEOUT','PLACED','DONE_PARTIAL_NO_HISTORY','CONFLICTING_VOLUME','ACTIVE_ORDER']){
+ test('TICKET unresolved fourth result '+outcome+' never advances or requests OFF',()=>{
+  const kind=['TIMEOUT','PLACED'].includes(outcome)?outcome:'DONE_PARTIAL';
+  const x=scripted202(['DONE_PARTIAL','DONE_PARTIAL','DONE_PARTIAL',kind]);
+  spin(x,600);assert.equal(x.orders.length,3);
+  if(outcome==='DONE_PARTIAL_NO_HISTORY')x.history=false;
+  if(outcome==='ACTIVE_ORDER')x.OrderSelect=()=>true;
+  x.advance();if(outcome==='CONFLICTING_VOLUME')x.positions[0].v=0.05;
+  spin(x,32000);assert.deepEqual(x.orders,[1,1,1,1]);assert(x.blocked&&x.waiting&&x.on&&!x.off&&!x.rejected.length&&x.journal)
+ })
+}
+for(const code of ['TRADE_DISABLED','CLIENT_DISABLES_AT','SERVER_DISABLES_AT']){
+ test('TICKET authorization failure '+code+' stops the batch',()=>{
+  const x=scripted202([code]);spin(x,2500);assert.deepEqual(x.orders,[1]);
+  assert(x.blocked&&!x.armed&&!x.rejected.length&&x.on&&!x.off&&x.journal)
+ })
+}
+test('TICKET identity change while reading a quote halts before first submission',()=>{
+ const x=fixture({positions:pair202()}),quote=x.SymbolInfoTick;
+ x.SymbolInfoTick=(s,t)=>{x.positions[0].id++;return quote(s,t)};
+ x.click('demo');spin(x,1000);assert(x.blocked&&!x.rejected.length&&!x.orders.length&&x.on&&!x.off)
+});
+test('TICKET contradictory refusal cannot be released by a later success message',()=>{
+ const x=fixture({reply:'REJECT',delay:100,positions:pair202()});x.click('demo');x.advance();
+ x.pending.r.deal=90;spin(x,150);assert(x.conflictingReply);
+ x.OnTradeTransaction({type:x.TRADE_TRANSACTION_REQUEST},{position:1,comment:'BCG exit'},
+    {request_id:x.requestId,retcode:x.TRADE_RETCODE_DONE,order:1,volume:1.6,deal:1});
+ x.positions.shift();spin(x,32000);assert.deepEqual(x.orders,[1]);assert(x.blocked&&x.waiting&&x.on&&!x.off)
+});
+test('SCOPE defaults and arming logs, no new runtime dependency',()=>{
+ const x=fixture({DryRun:true});assert(!x.IncludeNewPositions&&!x.armed&&x.defaults[0]&&!x.defaults[1]);
+ x.click('demo');x.advance();assert(x.lastStatus.includes('scope=SNAPSHOT_ONLY')&&x.ui['BCG.r9'].OBJPROP_TEXT.includes('SNAPSHOT_ONLY'));
+ isolated(x);assert(source.includes('#property version "2.02"'))
+});
+for(const mode of [false,true])test('SCOPE mock Live arming displays selected policy '+mode,()=>{
+ const x=fixture({DryRun:true,IncludeNewPositions:mode,mode:2,ccy:'USC'});x.click('live');
+ assert(!x.armed&&x.lastStatus.includes('scope='+(mode?'ACCOUNT_WIDE_CLEANUP':'SNAPSHOT_ONLY')));
+ x.click('confirm');x.advance();assert(x.armed);isolated(x)
+});
+for(const hook of ['beforeProof','beforeCommit'])test('SCOPE default new ticket at '+hook+' left alone, never commit',()=>{
+ const x=run();x[hook]=()=>x.positions.push(pos(22,-100));spin(x,1500);
+ assert.deepEqual(x.orders,[1]);assert(x.positions[0].ticket===22&&x.on&&!x.off&&x.blocked&&x.journal);
+ assert(!x.operations.includes('COMMIT')&&x.operations.includes('CANCEL'));
+ assert(x.log.some(l=>l.includes('STILL_OPEN ticket=22')))
+});
+test('SCOPE unrelated new ticket during active first request, finish original tickets only',()=>{
+ const x=run({delay:300,positions:pair202()});x.positions.push({...pos(3,9999),sym:'OTHER'});
+ spin(x,2500);assert.deepEqual(x.orders,[1,2]);assert.deepEqual(x.positions.map(t=>t.ticket),[3]);
+ assert(x.blocked&&x.on&&!x.off&&!x.operations.length&&x.common.markers.size===1)
+});
+test('SCOPE explicit account-wide cleanup can close an unrelated waiting-band position',()=>{
+ const x=run({IncludeNewPositions:true,ExitRule:1,positions:[pos(1,10)]});x.positions.push({...pos(2,-100),sym:'OTHER'});
+ spin(x,3000);assert.deepEqual(x.orders,[1,2]);assert(x.completed&&!x.on&&x.off===1)
+});
+test('LATE warning retains completion and observation timestamps after midnight, no repeat or trade',()=>{
+ const x=run({utc:base+66599});spin(x,500);assert(x.completed);x.utc+=2;
+ x.positions.push(pos(7,10));spin(x,2500);
+ assert.equal(x.verifiedAt,base+66599);
+ const alerts=x.log.filter(l=>l.includes('WARNING EXPOSURE_AFTER_OFF'));assert.equal(alerts.length,1);
+ assert(alerts[0].includes('verified_IST=2026.12.14 23:59:59')&&alerts[0].includes('observed_IST=2026.12.15 00:00:01'));
+ assert(!x.completed&&x.lateExposure&&!x.armed&&!x.on&&x.off===1);
+ x.positions=[];spin(x,500);assert(x.State().includes('EXPOSURE AFTER OFF'));assert.deepEqual(x.orders,[1])
+});
+test('LATE read-only warning after reconnect, fresh manual arm still required',()=>{
+ const x=run();spin(x,500);x.connected=false;x.positions.push(pos(7,-9999));x.advance();assert(!x.lateExposure);
+ x.connected=true;x.advance();assert(x.lateExposure&&!x.on&&!x.armed);x.on=true;spin(x,1500);
+ assert(!x.armed&&x.orders.length===1);x.click('demo');x.advance();
+ assert(x.armed&&!x.lateExposure&&x.on&&x.orders.length===1)
+});
+test('LATE changed login cannot attribute other account positions to completed cycle',()=>{
+ const x=run();spin(x,500);x.login=84;x.positions.push(pos(2,10));spin(x,500);
+ assert(!x.lateExposure&&!x.log.some(l=>l.includes('WARNING EXPOSURE_AFTER_OFF'))&&!x.on&&!x.armed)
+});
+console.log(passed-prior202+' v2.02 cases passed including report appendix');
+console.log(passed+' passed');
